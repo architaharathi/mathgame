@@ -1,0 +1,625 @@
+/* ==========================================================
+   tala — game logic
+   ========================================================== */
+
+(() => {
+  "use strict";
+
+  // Play order goes clockwise around the logo.
+  const ORDER = ["green", "purple", "yellow", "blue"];
+
+  const KINDS = {
+    green:  { name: "Mental math", note: "" },
+    purple: { name: "Pattern",     note: "What comes next?" },
+    yellow: { name: "Collatz",     note: "If it's even, halve it. If it's odd, triple it and add 1. How many steps to reach 1?" },
+    blue:   { name: "Challenge",   note: "" },
+  };
+
+  // Result tiers by total time. Cutoffs are placeholders until we see real puzzle times.
+  const TIERS = [
+    { max: 90 * 1000,  name: "Presto",  sub: "very fast" },
+    { max: 180 * 1000, name: "Allegro", sub: "fast and lively" },
+    { max: 360 * 1000, name: "Andante", sub: "at a walking pace" },
+    { max: Infinity,   name: "Largo",   sub: "slow and steady" },
+  ];
+  const tierFor = (ms) => TIERS.find((t) => ms < t.max);
+
+  const EMOJI ={ green: "🟢", purple: "🟡", yellow: "🔵", blue: "💖", gaveup: "⚫" };
+
+  // ---------- Daily puzzle (switches at 3am ET) ----------
+
+  function easternParts(date) {
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/New_York",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hourCycle: "h23",
+    });
+    const p = {};
+    for (const { type, value } of fmt.formatToParts(date)) p[type] = value;
+    return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour, min: +p.minute, s: +p.second };
+  }
+
+  // Shifting the clock back 3 hours makes "3am ET" act like midnight.
+  function puzzleDay(now = Date.now()) {
+    const p = easternParts(new Date(now - 3 * 3600 * 1000));
+    const key = `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
+    const [ly, lm, ld] = TALA_LAUNCH_DATE.split("-").map(Number);
+    const number = Math.max(1, Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(ly, lm - 1, ld)) / 86400000) + 1);
+    const msLeft = (24 * 3600 - (p.h * 3600 + p.min * 60 + p.s)) * 1000;
+    return { key, number, msLeft, y: p.y, m: p.m, d: p.d };
+  }
+
+  function collatzSteps(n) {
+    let steps = 0;
+    while (n !== 1) { n = n % 2 === 0 ? n / 2 : 3 * n + 1; steps++; }
+    return steps;
+  }
+
+  function buildPuzzles(dayNumber) {
+    const raw = TALA_PUZZLES[(dayNumber - 1) % TALA_PUZZLES.length];
+    const out = {};
+    for (const key of ORDER) {
+      const p = raw[key];
+      const list = Array.isArray(p) ? p : [p];
+      out[key] = list.map((item) =>
+        key === "yellow" && item.start != null
+          ? { q: `Start at ${item.start}`, a: item.a != null ? String(item.a) : String(collatzSteps(item.start)) }
+          : { q: item.q, a: String(item.a) }
+      );
+    }
+    return out;
+  }
+
+  // ---------- Answer checking ----------
+
+  function toNumber(str) {
+    const s = String(str).replace(/[\s,]/g, "").replace(/−/g, "-");
+    if (!s) return NaN;
+    if (s.includes("/")) {
+      const [a, b, extra] = s.split("/");
+      if (extra !== undefined || a === "" || b === "") return NaN;
+      const n = Number(a), d = Number(b);
+      return d === 0 ? NaN : n / d;
+    }
+    return Number(s);
+  }
+
+  function isCorrect(guess, answer) {
+    const g = toNumber(guess), a = toNumber(answer);
+    if (Number.isNaN(g) || Number.isNaN(a)) return false;
+    return Math.abs(g - a) < 1e-9;
+  }
+
+  // ---------- Saving progress (in this browser) ----------
+
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+  };
+
+  function freshState(dayKey) {
+    const blocks = {};
+    ORDER.forEach((k, i) => { blocks[k] = { status: i === 0 ? "ready" : "locked", start: null, end: null, guesses: 0, step: 0 }; });
+    return { day: dayKey, blocks };
+  }
+
+  // ---------- Helpers ----------
+
+  const $ = (id) => document.getElementById(id);
+
+  function fmtTime(ms, tenths = false) {
+    ms = Math.max(0, ms);
+    const totalSec = Math.floor(ms / 1000);
+    const m = Math.floor(totalSec / 60);
+    const s = String(totalSec % 60).padStart(2, "0");
+    if (!tenths) return `${m}:${s}`;
+    return `${m}:${s}.${Math.floor((ms % 1000) / 100)}`;
+  }
+
+  function fmtClock(ms) {
+    const t = Math.max(0, Math.floor(ms / 1000));
+    const h = String(Math.floor(t / 3600)).padStart(2, "0");
+    const m = String(Math.floor((t % 3600) / 60)).padStart(2, "0");
+    const s = String(t % 60).padStart(2, "0");
+    return `${h}:${m}:${s}`;
+  }
+
+  const elapsed = (b) => (b.end ?? Date.now()) - b.start;
+
+  const LOCK_SVG = `<svg class="lock" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>`;
+  const ARROW_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  // ---------- Game ----------
+
+  const day = puzzleDay();
+  const puzzles = buildPuzzles(day.number);
+  const storeKey = `tala:${day.key}`;
+  let state = store.get(storeKey);
+  if (!state || state.day !== day.key) state = freshState(day.key);
+
+  let current = null;     // color currently being played
+  let input = "";
+  let locked = false;     // blocks input during animations
+  let tick = null;
+
+  const save = () => store.set(storeKey, state);
+
+  // Header label
+  const dateLabel = new Date(Date.UTC(day.y, day.m - 1, day.d)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  $("dayLabel").textContent = `#${day.number} · ${dateLabel}`;
+
+  // ----- Board -----
+
+  function renderBoard(popKey = null) {
+    for (const key of ORDER) {
+      const b = state.blocks[key];
+      const el = $(`block-${key}`);
+      el.className = el.className.replace(/\bis-\S+|\bpop\b|\bjust-solved\b/g, "").trim();
+      el.classList.add(`is-${b.status}`);
+
+      let html = "";
+      if (b.status === "locked") {
+        html = LOCK_SVG;
+        el.setAttribute("aria-label", `${KINDS[key].name}, locked`);
+      } else if (b.status === "ready" || b.status === "playing") {
+        html = `<span class="kind">${KINDS[key].name}</span><span class="cta">${b.status === "playing" ? "Resume" : "Play"} ${ARROW_SVG}</span>`;
+        el.setAttribute("aria-label", `Play ${KINDS[key].name}`);
+      } else if (b.status === "solved") {
+        html = `<span class="time">${fmtTime(elapsed(b))}</span><span class="sub">${KINDS[key].name}</span>`;
+        el.setAttribute("aria-label", `${KINDS[key].name}, solved in ${fmtTime(elapsed(b))}`);
+      } else if (b.status === "gaveup") {
+        html = `<span class="time">:(</span><span class="sub">gave up</span>`;
+        el.setAttribute("aria-label", `${KINDS[key].name}, gave up`);
+      }
+      el.innerHTML = `<span class="content">${html}</span>`;
+      el.disabled = !(b.status === "ready" || b.status === "playing");
+
+      if (key === popKey) {
+        void el.offsetWidth; // restart animation
+        el.classList.add("pop");
+      }
+    }
+
+    const next = ORDER.find((k) => ["ready", "playing"].includes(state.blocks[k].status));
+    const done = !next;
+    $("hint").hidden = done;
+    if (next) {
+      const first = next === "green" && state.blocks.green.status === "ready";
+      $("hint").innerHTML = first
+        ? `Tap <b>green</b> to start`
+        : `Up next: <b>${KINDS[next].name}</b>`;
+    }
+    if (done) renderResults();
+  }
+
+  // ----- Results -----
+
+  function renderResults() {
+    const gaveUp = ORDER.filter((k) => state.blocks[k].status === "gaveup");
+    const total = ORDER.reduce((sum, k) => sum + (state.blocks[k].status === "solved" ? elapsed(state.blocks[k]) : 0), 0);
+
+    $("resultsLabel").textContent = gaveUp.length ? "Gave up :(" : "Complete";
+    $("resultsTime").textContent = gaveUp.length ? `${4 - gaveUp.length} of 4 solved` : fmtTime(total, true);
+    const tier = tierFor(total);
+    $("resultsTier").innerHTML = gaveUp.length ? "" : `${tier.name}<small>${tier.sub}</small>`;
+    $("resultsTier").hidden = !!gaveUp.length;
+
+    $("resultsList").innerHTML = ORDER.map((k) => {
+      const b = state.blocks[k];
+      const val = b.status === "solved"
+        ? `<span class="val">${fmtTime(elapsed(b), true)}</span>`
+        : `<span class="val muted">gave up :(</span>`;
+      return `<li><span class="name"><span class="dot ${k}"></span>${KINDS[k].name}</span>${val}</li>`;
+    }).join("");
+
+    $("results").hidden = false;
+    $("leaderboard").hidden = false;
+    renderLeaderboard(lbTab);
+    startCountdown();
+  }
+
+  // ---------- Leaderboard (SAMPLE DATA until sign-in + database exist) ----------
+
+  let lbTab = "total";
+
+  // Same fake players for everyone on a given day, so the preview is stable.
+  function seededRandom(seedStr) {
+    let h = 2166136261;
+    for (const c of seedStr) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return () => {
+      h = Math.imul(h ^ (h >>> 15), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return ((h ^= h >>> 16) >>> 0) / 4294967296;
+    };
+  }
+
+  const SAMPLE_NAMES = [
+    "priya", "mathlete", "jules", "sam_k", "pi_guy", "noor", "dev", "collatzfan", "maya.r", "ollie",
+    "zara", "theo", "eulerish", "ana", "kofi", "bea", "ravi", "lin", "mo", "fermatsdog",
+    "isla", "arjun", "tess", "quinn", "luca", "hana", "eli", "rosa", "kai", "nina",
+    "omar", "june", "felix", "ines", "max", "aria", "leo", "mei", "sol", "ivy",
+  ];
+
+  let sampleCache = null;
+  function samplePlayers() {
+    if (sampleCache) return sampleCache;
+    const rand = seededRandom(day.key);
+    // Rough per-puzzle time ranges in seconds: [fastest, spread]
+    const range = { green: [5, 40], purple: [8, 60], yellow: [15, 90], blue: [30, 240] };
+    sampleCache = SAMPLE_NAMES.map((name) => {
+      const times = {};
+      for (const k of ORDER) {
+        const skipped = rand() < 0.08;
+        const [lo, spread] = range[k];
+        times[k] = skipped ? null : Math.round((lo + spread * Math.pow(rand(), 1.6)) * 1000);
+      }
+      return { name, times };
+    });
+    return sampleCache;
+  }
+
+  function myTime(tab) {
+    if (tab === "total") {
+      if (ORDER.some((k) => state.blocks[k].status !== "solved")) return null;
+      return ORDER.reduce((s, k) => s + elapsed(state.blocks[k]), 0);
+    }
+    const b = state.blocks[tab];
+    return b.status === "solved" ? elapsed(b) : null;
+  }
+
+  function renderLeaderboard(tab) {
+    lbTab = tab;
+    document.querySelectorAll("#lbTabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    $("leaderboard").style.setProperty("--lb-accent", tab === "total" ? "var(--text)" : `var(--${tab})`);
+    $("lbSub").textContent = tab === "total" ? "Fastest to solve all four" : `Fastest ${KINDS[tab].name.toLowerCase()}`;
+
+    const rows = samplePlayers()
+      .map((p) => ({
+        name: p.name,
+        ms: tab === "total"
+          ? (ORDER.every((k) => p.times[k] != null) ? ORDER.reduce((s, k) => s + p.times[k], 0) : null)
+          : p.times[tab],
+      }))
+      .filter((r) => r.ms != null);
+
+    const mine = myTime(tab);
+    if (mine != null) rows.push({ name: "You", ms: mine, me: true });
+    rows.sort((a, b) => a.ms - b.ms);
+
+    const myRank = rows.findIndex((r) => r.me) + 1;
+    const row = (r, i) => {
+      const tier = tab === "total" ? `<small>${tierFor(r.ms).name}</small>` : "";
+      return `<li class="${r.me ? "me" : ""}"><span class="rank">${i + 1}</span><span class="who">${r.name}${tier}</span><span class="t">${fmtTime(r.ms, true)}</span></li>`;
+    };
+
+    let html = rows.slice(0, 10).map(row).join("");
+    if (myRank > 10) html += `<li class="gap">···</li>` + row(rows[myRank - 1], myRank - 1);
+    $("lbList").innerHTML = html;
+
+    // Everyone is a guest until sign-in exists.
+    $("lbFoot").innerHTML = mine == null
+      ? (tab === "total" ? "You gave up on one, so no total today. Check the colored tabs for the ones you solved." : "You gave up on this one today.")
+      : `You'd be <b>#${myRank}</b> of ${rows.length} today. Sign in to save your spot.`;
+  }
+
+  $("lbTabs").addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (btn) renderLeaderboard(btn.dataset.tab);
+  });
+
+  function shareText() {
+    const gaveUp = ORDER.some((k) => state.blocks[k].status === "gaveup");
+    const total = ORDER.reduce((s, k) => s + (state.blocks[k].status === "solved" ? elapsed(state.blocks[k]) : 0), 0);
+    const cell = (k) => (state.blocks[k].status === "solved" ? EMOJI[k] : EMOJI.gaveup);
+    // Laid out like the logo: green purple / blue yellow
+    return [
+      `tala #${day.number} · ${gaveUp ? "gave up :(" : fmtTime(total, true)}`,
+      `${cell("green")}${cell("purple")}`,
+      `${cell("blue")}${cell("yellow")}`,
+    ].join("\n");
+  }
+
+  async function share() {
+    const text = shareText();
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ text }); return; } catch { /* cancelled */ }
+    }
+    try { await navigator.clipboard.writeText(text); toast("Copied to clipboard"); }
+    catch { toast("Couldn't copy. Try again."); }
+  }
+
+  let countdownTimer = null;
+  function startCountdown() {
+    clearInterval(countdownTimer);
+    const update = () => {
+      const left = puzzleDay().msLeft;
+      $("countdown").textContent = fmtClock(left);
+      if (puzzleDay().key !== day.key) location.reload(); // new day arrived
+    };
+    update();
+    countdownTimer = setInterval(update, 1000);
+  }
+
+  // ----- Puzzle view -----
+
+  function openPuzzle(key) {
+    const b = state.blocks[key];
+    if (b.status === "ready") {
+      b.status = "playing";
+      b.start = Date.now();
+      save();
+    }
+    current = key;
+    input = "";
+    locked = false;
+
+    const view = $("puzzleView");
+    view.style.setProperty("--accent", `var(--${key})`);
+    $("puzzleKind").textContent = KINDS[key].name;
+    $("puzzleStep").textContent = `${ORDER.indexOf(key) + 1} of 4`;
+
+    showQuestion(key, false);
+    $("questionNote").textContent = KINDS[key].note;
+    $("questionNote").hidden = !KINDS[key].note;
+
+    document.querySelectorAll(".mini").forEach((m) => {
+      const s = state.blocks[m.dataset.key].status;
+      m.className = m.className.replace(/\b(on|dim)\b/g, "").trim();
+      if (m.dataset.key === key) m.classList.add("on");
+      else if (s === "solved") m.classList.add("dim");
+    });
+
+    $("answer").className = "answer";
+    $("feedback").textContent = "";
+    $("feedback").className = "feedback";
+    $("keypad").classList.remove("disabled");
+    $("giveUpBtn").hidden = false;
+    $("reveal").hidden = true;
+    renderInput();
+
+    $("boardView").hidden = true;
+    view.hidden = false;
+    window.scrollTo(0, 0);
+
+    clearInterval(tick);
+    const updateTimer = () => { $("timer").textContent = fmtTime(elapsed(state.blocks[key])); };
+    updateTimer();
+    tick = setInterval(updateTimer, 200);
+  }
+
+  function closePuzzle(popKey) {
+    clearInterval(tick);
+    current = null;
+    $("puzzleView").hidden = true;
+    $("boardView").hidden = false;
+    renderBoard();
+    if (popKey) setTimeout(() => renderBoard(popKey), 250);
+  }
+
+  function renderInput() {
+    const a = $("answer");
+    if (input) {
+      a.textContent = input.replace(/-/g, "−");
+      a.classList.add("has-value");
+    } else {
+      a.innerHTML = `<span class="answer-placeholder">your answer</span>`;
+      a.classList.remove("has-value");
+    }
+  }
+
+  function press(k) {
+    if (!current || locked) return;
+    const fb = $("feedback");
+    if (fb.classList.contains("bad")) { fb.textContent = ""; fb.className = "feedback"; }
+
+    if (k === "enter") return submit();
+    if (k === "back") input = input.slice(0, -1);
+    else if (input.length < 12) {
+      if (k === "-" && input.length > 0) return;          // minus only at the start
+      if (k === "." && /[.]/.test(input.split("/").pop())) return;
+      if (k === "/" && (input.includes("/") || !input)) return;
+      input += k;
+    }
+    renderInput();
+  }
+
+  function unlockNext(fromKey) {
+    const next = ORDER[ORDER.indexOf(fromKey) + 1];
+    if (next && state.blocks[next].status === "locked") state.blocks[next].status = "ready";
+    return next;
+  }
+
+  function submit() {
+    if (!input) return;
+    const key = current;
+    const b = state.blocks[key];
+    b.guesses++;
+
+    const step = b.step || 0;
+    const list = puzzles[key];
+
+    // Correct, but more questions left in this round
+    if (isCorrect(input, list[step].a) && step < list.length - 1) {
+      b.step = step + 1;
+      save();
+      locked = true;
+      $("answer").classList.add("correct");
+      setTimeout(() => {
+        input = "";
+        locked = false;
+        $("answer").classList.remove("correct");
+        renderInput();
+        showQuestion(key, true);
+      }, 280);
+      return;
+    }
+
+    if (isCorrect(input, list[step].a)) {
+      b.end = Date.now();
+      b.status = "solved";
+      const next = unlockNext(key);
+      save();
+
+      locked = true;
+      clearInterval(tick);
+      $("timer").textContent = fmtTime(elapsed(b));
+      $("answer").classList.add("correct");
+      $("feedback").innerHTML = `${cheerFor(key, elapsed(b))} <span>${fmtTime(elapsed(b), true)}</span>`;
+      $("feedback").className = "feedback good cheer";
+      $("keypad").classList.add("disabled");
+      $("giveUpBtn").hidden = true;
+
+      if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
+      setTimeout(() => closePuzzle(next), 1000);
+    } else {
+      save();
+      const a = $("answer");
+      a.classList.remove("shake");
+      void a.offsetWidth;
+      a.classList.add("shake");
+      $("feedback").textContent = "Not quite. Try again.";
+      $("feedback").className = "feedback bad";
+      if (navigator.vibrate) navigator.vibrate(40);
+      setTimeout(() => { input = ""; renderInput(); a.classList.remove("shake"); }, 420);
+    }
+  }
+
+  function showQuestion(key, animate) {
+    const list = puzzles[key];
+    const step = Math.min(state.blocks[key].step || 0, list.length - 1);
+    const q = list[step].q;
+    const el = $("question");
+    el.textContent = q;
+    el.classList.toggle("long", q.length > 40);
+    if (animate) { el.classList.remove("swap"); void el.offsetWidth; el.classList.add("swap"); }
+
+    // Progress dots for multi-question rounds
+    const dots = $("roundDots");
+    dots.hidden = list.length < 2;
+    dots.innerHTML = list.map((_, i) => `<i class="${i < step ? "done" : i === step ? "now" : ""}"></i>`).join("");
+  }
+
+  // ----- Celebration -----
+
+  // "Fast" target per puzzle, in seconds. Placeholder numbers; tune with real puzzles.
+  const FAST = { green: 30, purple: 45, yellow: 30, blue: 60 };
+
+  function cheerFor(key, ms) {
+    const s = ms / 1000, f = FAST[key];
+    if (s < f * 0.5) return "Prestissimo!";
+    if (s < f)       return "Presto!";
+    if (s < f * 2)   return "Allegro!";
+    return "Bravo!";
+  }
+
+  function celebrate(key, ms) {
+    const c = $("celebrate");
+    c.style.setProperty("--accent", `var(--${key})`);
+    $("celebrateWord").innerHTML = `${cheerFor(key, ms)} <span>${fmtTime(ms, true)}</span>`;
+
+    // A light sprinkle of confetti in all four colors
+    const colors = ORDER.map((k) => `var(--${k})`);
+    let bits = "";
+    for (let i = 0; i < 12; i++) {
+      const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.4;
+      const dist = 70 + Math.random() * 40;
+      bits += `<i class="${i % 3 === 0 ? "round" : ""}" style="--c:${colors[i % 4]};--dx:${Math.cos(angle) * dist}px;--dy:${Math.sin(angle) * dist}px;--r:${Math.round(Math.random() * 360)}deg;animation-delay:${Math.random() * 80}ms"></i>`;
+    }
+    $("burst").innerHTML = bits;
+
+    // Restart animations each time
+    c.hidden = true;
+    void c.offsetWidth;
+    c.hidden = false;
+    if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
+  }
+
+  function giveUp() {
+    const key = current;
+    const b = state.blocks[key];
+    b.end = Date.now();
+    b.status = "gaveup";
+    unlockNext(key);
+    save();
+
+    locked = true;
+    clearInterval(tick);
+    $("keypad").classList.add("disabled");
+    $("giveUpBtn").hidden = true;
+    const list = puzzles[key];
+    $("reveal").hidden = false;
+  }
+
+  // ---------- Events ----------
+
+  ORDER.forEach((key) => {
+    $(`block-${key}`).addEventListener("click", () => {
+      const s = state.blocks[key].status;
+      if (s === "ready" || s === "playing") openPuzzle(key);
+    });
+  });
+
+  $("keypad").addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (btn) press(btn.dataset.k);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!current || !$("confirmModal").hidden || !$("helpModal").hidden) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^[0-9]$/.test(e.key)) press(e.key);
+    else if (["-", "/", "."].includes(e.key)) press(e.key);
+    else if (e.key === "Backspace") press("back");
+    else if (e.key === "Enter") { e.preventDefault(); press("enter"); }
+    else return;
+  });
+
+  $("giveUpBtn").addEventListener("click", () => { $("confirmModal").hidden = false; });
+  $("cancelGiveUp").addEventListener("click", () => { $("confirmModal").hidden = true; });
+  $("confirmGiveUp").addEventListener("click", () => { $("confirmModal").hidden = true; giveUp(); });
+  $("continueBtn").addEventListener("click", () => {
+    const next = ORDER[ORDER.indexOf(current) + 1];
+    closePuzzle(next);
+  });
+
+  $("helpBtn").addEventListener("click", () => { $("helpModal").hidden = false; });
+  $("closeHelp").addEventListener("click", () => { $("helpModal").hidden = true; store.set("tala:seenHelp", true); });
+  document.querySelectorAll(".modal").forEach((m) =>
+    m.addEventListener("click", (e) => { if (e.target === m) m.hidden = true; })
+  );
+
+  $("shareBtn").addEventListener("click", share);
+
+  // ---------- Dev-only reset (shows on localhost only) ----------
+
+  const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
+  if (isLocal) {
+    $("devResetBtn").hidden = false;
+    $("devSpacer").hidden = true;
+    $("devResetBtn").addEventListener("click", () => {
+      try {
+        Object.keys(localStorage).filter((k) => k.startsWith("tala:")).forEach((k) => localStorage.removeItem(k));
+      } catch { /* storage unavailable */ }
+      location.reload();
+    });
+  }
+
+  // ---------- Start ----------
+
+  renderBoard();
+  if (!store.get("tala:seenHelp")) $("helpModal").hidden = false;
+
+  // If you refreshed mid-puzzle, drop you right back in (the clock kept running).
+  const inProgress = ORDER.find((k) => state.blocks[k].status === "playing");
+  if (inProgress) openPuzzle(inProgress);
+})();
