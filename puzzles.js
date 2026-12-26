@@ -4,9 +4,9 @@
 
    Each day has four puzzles, one per color:
      green  = mental math  (3 questions, easy → harder)
-     purple = pattern      (3 questions, easy → harder)
-     yellow = Collatz      (just give a starting number; the answer is computed)
-     blue   = challenge    (1 question)
+     yellow = pattern      (3 questions, easy → harder)
+     blue   = Collatz      (just give a starting number; the answer is computed)
+     pink   = challenge    (1 question)
 
    Answers are written as text: "42", "-3", "3/4", "2.5"
    ========================================================== */
@@ -21,13 +21,13 @@ const TALA_PUZZLES = [
       { q: "47 × 6", a: "282" },
       { q: "15% of 240", a: "36" },
     ],
-    purple: [
+    yellow: [
       { q: "2, 4, 6, 8, ?", a: "10" },
       { q: "1, 4, 9, 16, ?", a: "25" },
       { q: "2, 6, 12, 20, 30, ?", a: "42" },
     ],
-    yellow: { start: 6 },
-    blue:   { q: "A rectangle's length is twice its width, and its perimeter is 30. What is its area?", a: "50" },
+    blue:   { start: 6 },
+    pink:   { q: "A rectangle's length is twice its width, and its perimeter is 30. What is its area?", a: "50" },
   },
   {
     green: [
@@ -35,13 +35,13 @@ const TALA_PUZZLES = [
       { q: "144 ÷ 12", a: "12" },
       { q: "18 × 15", a: "270" },
     ],
-    purple: [
+    yellow: [
       { q: "5, 10, 15, 20, ?", a: "25" },
       { q: "1, 1, 2, 3, 5, 8, ?", a: "13" },
       { q: "1, 3, 7, 15, 31, ?", a: "63" },
     ],
-    yellow: { start: 7 },
-    blue:   { q: "How many positive whole numbers divide 36 evenly?", a: "9" },
+    blue:   { start: 7 },
+    pink:   { q: "How many positive whole numbers divide 36 evenly?", a: "9" },
   },
   {
     green: [
@@ -49,12 +49,12 @@ const TALA_PUZZLES = [
       { q: "25 × 16", a: "400" },
       { q: "999 × 7", a: "6993" },
     ],
-    purple: [
+    yellow: [
       { q: "10, 8, 6, 4, ?", a: "2" },
       { q: "3, 9, 27, 81, ?", a: "243" },
       { q: "1, 2, 6, 24, 120, ?", a: "720" },
     ],
-    yellow: { start: 12 },
-    blue:   { q: "What is the sum of the first 20 positive odd numbers?", a: "400" },
+    blue:   { start: 12 },
+    pink:   { q: "What is the sum of the first 20 positive odd numbers?", a: "400" },
   },
 ];

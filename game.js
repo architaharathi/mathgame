@@ -6,13 +6,13 @@
   "use strict";
 
   // Play order goes clockwise around the logo.
-  const ORDER = ["green", "purple", "yellow", "blue"];
+  const ORDER = ["green", "yellow", "blue", "pink"];
 
   const KINDS = {
     green:  { name: "Mental math", note: "" },
-    purple: { name: "Pattern",     note: "What comes next?" },
-    yellow: { name: "Collatz",     note: "If it's even, halve it. If it's odd, triple it and add 1. How many steps to reach 1?" },
-    blue:   { name: "Challenge",   note: "" },
+    yellow: { name: "Pattern",     note: "What comes next?" },
+    blue:   { name: "Collatz",     note: "If it's even, halve it. If it's odd, triple it and add 1. How many steps to reach 1?" },
+    pink:   { name: "Challenge",   note: "" },
   };
 
   // Result tiers by total time. Cutoffs are placeholders until we see real puzzle times.
@@ -24,7 +24,7 @@
   ];
   const tierFor = (ms) => TIERS.find((t) => ms < t.max);
 
-  const EMOJI ={ green: "🟢", purple: "🟡", yellow: "🔵", blue: "💖", gaveup: "⚫" };
+  const EMOJI = { green: "🟢", yellow: "🟡", blue: "🔵", pink: "💖", gaveup: "⚫" };
 
   // ---------- Daily puzzle (switches at 3am ET) ----------
 
@@ -63,7 +63,7 @@
       const p = raw[key];
       const list = Array.isArray(p) ? p : [p];
       out[key] = list.map((item) =>
-        key === "yellow" && item.start != null
+        key === "blue" && item.start != null
           ? { q: `Start at ${item.start}`, a: item.a != null ? String(item.a) : String(collatzSteps(item.start)) }
           : { q: item.q, a: String(item.a) }
       );
@@ -145,7 +145,7 @@
   const puzzles = buildPuzzles(day.number);
   const storeKey = `tala:${day.key}`;
   let state = store.get(storeKey);
-  if (!state || state.day !== day.key) state = freshState(day.key);
+  if (!state || state.day !== day.key || !ORDER.every((k) => state.blocks?.[k])) state = freshState(day.key);
 
   let current = null;     // color currently being played
   let input = "";
@@ -222,6 +222,9 @@
       return `<li><span class="name"><span class="dot ${k}"></span>${KINDS[k].name}</span>${val}</li>`;
     }).join("");
 
+    const streak = updateStreak();
+    $("streak").innerHTML = `🔥 ${streak.current} day streak <small>best ${streak.best}</small>`;
+
     $("results").hidden = false;
     $("leaderboard").hidden = false;
     renderLeaderboard(lbTab);
@@ -255,7 +258,7 @@
     if (sampleCache) return sampleCache;
     const rand = seededRandom(day.key);
     // Rough per-puzzle time ranges in seconds: [fastest, spread]
-    const range = { green: [5, 40], purple: [8, 60], yellow: [15, 90], blue: [30, 240] };
+    const range = { green: [5, 40], yellow: [8, 60], blue: [15, 90], pink: [30, 240] };
     sampleCache = SAMPLE_NAMES.map((name) => {
       const times = {};
       for (const k of ORDER) {
@@ -317,15 +320,34 @@
     if (btn) renderLeaderboard(btn.dataset.tab);
   });
 
+  // ---------- Streak (saved in this browser; moves to accounts later) ----------
+  // A streak stays alive as long as you finish every day, even if you gave up on one.
+
+  function previousDayKey() {
+    const d = new Date(Date.UTC(day.y, day.m - 1, day.d) - 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function updateStreak() {
+    const s = store.get("tala:streak") || { current: 0, best: 0, lastDay: null };
+    if (s.lastDay !== day.key) {
+      s.current = s.lastDay === previousDayKey() ? s.current + 1 : 1;
+      s.best = Math.max(s.best, s.current);
+      s.lastDay = day.key;
+      store.set("tala:streak", s);
+    }
+    return s;
+  }
+
   function shareText() {
     const gaveUp = ORDER.some((k) => state.blocks[k].status === "gaveup");
     const total = ORDER.reduce((s, k) => s + (state.blocks[k].status === "solved" ? elapsed(state.blocks[k]) : 0), 0);
     const cell = (k) => (state.blocks[k].status === "solved" ? EMOJI[k] : EMOJI.gaveup);
-    // Laid out like the logo: green purple / blue yellow
+    // Laid out like the logo: green yellow / pink blue
     return [
-      `tala #${day.number} · ${gaveUp ? "gave up :(" : fmtTime(total, true)}`,
-      `${cell("green")}${cell("purple")}`,
-      `${cell("blue")}${cell("yellow")}`,
+      `tala #${day.number} · ${gaveUp ? "gave up :(" : fmtTime(total, true)} · 🔥${updateStreak().current}`,
+      `${cell("green")}${cell("yellow")}`,
+      `${cell("pink")}${cell("blue")}`,
     ].join("\n");
   }
 
@@ -365,6 +387,7 @@
 
     const view = $("puzzleView");
     view.style.setProperty("--accent", `var(--${key})`);
+    view.style.setProperty("--accent-ink", `var(--${key}-ink)`);
     $("puzzleKind").textContent = KINDS[key].name;
     $("puzzleStep").textContent = `${ORDER.indexOf(key) + 1} of 4`;
 
@@ -512,7 +535,7 @@
   // ----- Celebration -----
 
   // "Fast" target per puzzle, in seconds. Placeholder numbers; tune with real puzzles.
-  const FAST = { green: 30, purple: 45, yellow: 30, blue: 60 };
+  const FAST = { green: 30, yellow: 45, blue: 30, pink: 60 };
 
   function cheerFor(key, ms) {
     const s = ms / 1000, f = FAST[key];
@@ -593,6 +616,8 @@
   });
 
   $("helpBtn").addEventListener("click", () => { $("helpModal").hidden = false; });
+  $("aboutBtn").addEventListener("click", () => { $("aboutModal").hidden = false; });
+  $("closeAbout").addEventListener("click", () => { $("aboutModal").hidden = true; });
   $("closeHelp").addEventListener("click", () => { $("helpModal").hidden = true; store.set("tala:seenHelp", true); });
   document.querySelectorAll(".modal").forEach((m) =>
     m.addEventListener("click", (e) => { if (e.target === m) m.hidden = true; })

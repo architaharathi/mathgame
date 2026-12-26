@@ -20,7 +20,7 @@
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.3-2.5 3.9"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>
       </button>
       <div class="brand">
-        <span class="wordmark" aria-label="tala"><span class="c-green">t</span><span class="c-purple">a</span><span class="c-blue">l</span><span class="c-yellow">a</span></span>
+        <span class="wordmark" aria-label="tala"><span class="c-green">t</span><span class="c-yellow">a</span><span class="c-pink">l</span><span class="c-blue">a</span></span>
         <span class="daylabel" id="dayLabel"></span>
       </div>
       <!-- Dev-only reset: only shows on localhost (see game.js) -->
@@ -33,11 +33,11 @@
     <!-- Board view -->
     <main class="view board-view" id="boardView">
       <div class="board" id="board">
-        <!-- Clockwise: green (TL) → purple (TR) → yellow (BR) → blue (BL) -->
+        <!-- Clockwise: green (TL) → yellow (TR) → blue (BR) → pink (BL) -->
         <button class="block tl" data-key="green"  id="block-green"></button>
-        <button class="block tr" data-key="purple" id="block-purple"></button>
-        <button class="block bl" data-key="blue"   id="block-blue"></button>
-        <button class="block br" data-key="yellow" id="block-yellow"></button>
+        <button class="block tr" data-key="yellow" id="block-yellow"></button>
+        <button class="block bl" data-key="pink"   id="block-pink"></button>
+        <button class="block br" data-key="blue" id="block-blue"></button>
       </div>
       <p class="hint" id="hint"></p>
 
@@ -47,6 +47,7 @@
           <span class="results-time" id="resultsTime">0:00.0</span>
           <span class="results-tier" id="resultsTier"></span>
         </div>
+        <p class="streak" id="streak"></p>
         <ul class="results-list" id="resultsList"></ul>
         <button class="primary-btn" id="shareBtn">Share result</button>
         <p class="next-in">Next puzzle in <span id="countdown">--:--:--</span></p>
@@ -60,15 +61,18 @@
         <div class="lb-tabs" id="lbTabs" role="tablist">
           <button role="tab" data-tab="total" class="active">Total</button>
           <button role="tab" data-tab="green"  aria-label="Mental math"><span class="dot green"></span></button>
-          <button role="tab" data-tab="purple" aria-label="Pattern"><span class="dot purple"></span></button>
-          <button role="tab" data-tab="yellow" aria-label="Collatz"><span class="dot yellow"></span></button>
-          <button role="tab" data-tab="blue"   aria-label="Challenge"><span class="dot blue"></span></button>
+          <button role="tab" data-tab="yellow" aria-label="Pattern"><span class="dot yellow"></span></button>
+          <button role="tab" data-tab="blue" aria-label="Collatz"><span class="dot blue"></span></button>
+          <button role="tab" data-tab="pink"   aria-label="Challenge"><span class="dot pink"></span></button>
         </div>
         <p class="lb-sub" id="lbSub"></p>
         <ol class="lb-list" id="lbList"></ol>
         <p class="lb-foot" id="lbFoot"></p>
         <p class="lb-reset">Resets at 3am ET</p>
       </section>
+      <footer class="site-foot">
+        <button class="foot-link" id="aboutBtn">What is tala?</button>
+      </footer>
     </main>
 
     <!-- Puzzle view -->
@@ -76,9 +80,9 @@
       <div class="puzzle-head">
         <div class="mini-board" id="miniBoard" aria-hidden="true">
           <span class="mini tl" data-key="green"></span>
-          <span class="mini tr" data-key="purple"></span>
-          <span class="mini bl" data-key="blue"></span>
-          <span class="mini br" data-key="yellow"></span>
+          <span class="mini tr" data-key="yellow"></span>
+          <span class="mini bl" data-key="pink"></span>
+          <span class="mini br" data-key="blue"></span>
         </div>
         <div class="puzzle-meta">
           <span class="puzzle-kind" id="puzzleKind">Mental math</span>
@@ -128,15 +132,27 @@
     </div>
   </div>
 
+  <div class="modal" id="aboutModal" hidden>
+    <div class="modal-card">
+      <h2>What is tala?</h2>
+      <p><i>Tāla</i> is the word for rhythm in Indian classical music, the beat that holds everything together. We liked the idea of math having a rhythm too: a few puzzles every day, at your own tempo.</p>
+      <p>tala was started by two women who love math and think it should feel like a game, not a test. Four puzzles, a few minutes, and hopefully one good workout for your brain a day.</p>
+      <p class="about-sign">Made by Meghana and Archita</p>
+      <div class="modal-actions">
+        <button class="primary-btn" id="closeAbout">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal" id="helpModal" hidden>
     <div class="modal-card">
       <h2>How to play</h2>
       <p>Four puzzles every day. Solve them in order, as fast as you can.</p>
       <ul class="help-list">
         <li><span class="dot green"></span><b>Mental math</b> three quick ones</li>
-        <li><span class="dot purple"></span><b>Pattern</b> three sequences</li>
-        <li><span class="dot yellow"></span><b>Collatz</b> count the steps to 1</li>
-        <li><span class="dot blue"></span><b>Challenge</b> one tricky problem to finish</li>
+        <li><span class="dot yellow"></span><b>Pattern</b> three sequences</li>
+        <li><span class="dot blue"></span><b>Collatz</b> count the steps to 1</li>
+        <li><span class="dot pink"></span><b>Challenge</b> one tricky problem to finish</li>
       </ul>
       <p>Each problem has its own clock. Give up and you can keep going, but you won't get a total time. Get them all and you're right on tempo!</p>
       <p class="muted">New puzzle every day at 3am ET</p>

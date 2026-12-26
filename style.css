@@ -8,18 +8,24 @@
   --bg: #f5f4f0;
   --surface: #ffffff;
   --surface-2: #ecebe6;
-  --locked: #dddcd6;
+  --locked: #d9d8d1;
   --locked-icon: rgba(0, 0, 0, 0.25);
   --text: #22262d;
-  --muted: #6d7480;
+  --muted: #686f7a;               /* 4.6:1 on the background */
   --on-color: #1f232a;            /* text drawn on top of a colored block */
-  --danger: #d64545;
+  --danger: #c23434;              /* 5:1 on the background */
 
-  /* Code names are old; actual colors alternate warm/cool around the circle */
-  --green: #6fcf80;               /* green · Mental math (top-left) */
-  --purple: #f2bc35;              /* golden yellow · Pattern (top-right) */
-  --yellow: #62b3fb;              /* blue · Collatz (bottom-right) */
-  --blue: #f584c2;                /* pink · Challenge (bottom-left) */
+  /* Warm and cool alternate around the circle */
+  --green: #6fcf80;               /* Mental math (top-left) */
+  --yellow: #f2bc35;              /* Pattern (top-right) */
+  --blue: #62b3fb;                /* Collatz (bottom-right) */
+  --pink: #f584c2;                /* Challenge (bottom-left) */
+
+  /* Darker "ink" versions for colored TEXT, so it passes WCAG AA (4.5:1+) */
+  --green-ink: #2a7e39;
+  --yellow-ink: #8d6709;
+  --blue-ink: #056ecc;
+  --pink-ink: #d2117b;
 
   --radius-sm: 12px;
   --radius-md: 18px;
@@ -46,9 +52,9 @@
     --danger: #ff7a7a;
 
     --green: #8fdc9a;
-    --purple: #f7c14f;
-    --yellow: #7fc3ff;
-    --blue: #ff9fd2;
+    --yellow: #f7c14f;
+    --blue: #7fc3ff;
+    --pink: #ff9fd2;
 
     color-scheme: dark;
   }
@@ -82,10 +88,11 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
 [hidden] { display: none !important; }
 
+/* Wordmark letters use the bright colors (logos are exempt from WCAG contrast rules) */
 .c-green  { color: var(--green); }
-.c-purple { color: var(--purple); }
 .c-yellow { color: var(--yellow); }
 .c-blue   { color: var(--blue); }
+.c-pink   { color: var(--pink); }
 
 .app {
   max-width: 440px;
@@ -138,10 +145,12 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
 .board-view {
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 22px;
-  padding-bottom: 24px;
+  padding-bottom: 8px;
 }
+/* Board stays centered; the footer sits at the bottom */
+.board-view > .board { margin-top: auto; }
 
 /* ---------- The board (four quarter-blocks) ---------- */
 
@@ -220,9 +229,9 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .block.is-gaveup { background: var(--c); filter: saturate(0.25) brightness(0.8); }
 
 .block[data-key="green"]  { --c: var(--green); }
-.block[data-key="purple"] { --c: var(--purple); }
 .block[data-key="yellow"] { --c: var(--yellow); }
 .block[data-key="blue"]   { --c: var(--blue); }
+.block[data-key="pink"]   { --c: var(--pink); }
 
 @keyframes breathe {
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 0%, transparent); }
@@ -280,6 +289,13 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .help-list b { margin-right: 4px; }
 .modal-card p b { color: var(--text); font-weight: 500; font-style: italic; }
 
+.streak {
+  margin: 0;
+  display: flex; align-items: baseline; justify-content: center; gap: 8px;
+  font-size: 17px; font-weight: 700;
+}
+.streak small { font-size: 14px; font-weight: 400; color: var(--muted); }
+
 .results-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .results-list li {
   display: flex; align-items: center; justify-content: space-between;
@@ -291,9 +307,9 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
 .dot { width: 12px; height: 12px; border-radius: 4px; display: inline-block; flex: none; }
 .dot.green { background: var(--green); }
-.dot.purple { background: var(--purple); }
 .dot.yellow { background: var(--yellow); }
 .dot.blue { background: var(--blue); }
+.dot.pink { background: var(--pink); }
 
 .next-in { margin: 0; text-align: center; color: var(--muted); font-size: 14px; }
 #countdown { font-family: var(--mono); color: var(--text); }
@@ -369,6 +385,20 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .lb-foot b { color: var(--text); font-weight: 500; }
 .lb-reset { margin: 0; font-size: 12px; color: var(--muted); text-align: center; opacity: .8; }
 
+/* ---------- Footer & about ---------- */
+
+.site-foot { margin-top: auto; padding-top: 8px; display: flex; justify-content: center; }
+.foot-link {
+  color: var(--muted);
+  font-size: 14px;
+  padding: 8px 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.foot-link:hover { color: var(--text); }
+.about-sign { color: var(--text) !important; font-weight: 500; margin-top: 4px !important; }
+
 /* ---------- Buttons ---------- */
 
 .primary-btn {
@@ -391,7 +421,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
 .danger-btn {
   background: var(--danger);
-  color: #1f232a;
+  color: #ffffff;
   font-weight: 700;
   padding: 12px 18px;
   border-radius: 999px;
@@ -430,14 +460,14 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .mini.br { border-radius: 3px 3px calc(100% - 3px) 3px; }
 .mini.bl { border-radius: 3px 3px 3px calc(100% - 3px); }
 .mini[data-key="green"]  { --c: var(--green); }
-.mini[data-key="purple"] { --c: var(--purple); }
 .mini[data-key="yellow"] { --c: var(--yellow); }
 .mini[data-key="blue"]   { --c: var(--blue); }
+.mini[data-key="pink"]   { --c: var(--pink); }
 .mini.on { background: var(--c); }
 .mini.dim { background: var(--c); opacity: .35; }
 
 .puzzle-meta { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.puzzle-kind { font-weight: 700; font-size: 17px; color: var(--accent); }
+.puzzle-kind { font-weight: 700; font-size: 17px; color: var(--accent-ink); }
 .puzzle-step { font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
 
 .round-dots { display: inline-flex; gap: 4px; }
@@ -518,7 +548,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
 .feedback { margin: 0; min-height: 1.3em; font-size: 14px; color: var(--muted); }
 .feedback.bad { color: var(--danger); }
-.feedback.good { color: var(--accent); font-weight: 500; }
+.feedback.good { color: var(--accent-ink); font-weight: 500; }
 
 /* The cheer word under the answer (Presto! etc.) */
 .feedback.cheer {
