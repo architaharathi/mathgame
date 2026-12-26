@@ -627,8 +627,10 @@
 
   // ---------- Dev-only reset (shows on localhost only) ----------
 
+  // Also shows on the live site if the link ends in ?dev (for testers)
   const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
-  if (isLocal) {
+  const isTester = new URLSearchParams(location.search).has("dev");
+  if (isLocal || isTester) {
     $("devResetBtn").hidden = false;
     $("devSpacer").hidden = true;
     $("devResetBtn").addEventListener("click", () => {
