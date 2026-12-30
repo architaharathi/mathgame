@@ -21,7 +21,8 @@ jobs:
         with:
           version: latest
       - name: Deploy generate-puzzles
-        run: supabase functions deploy generate-puzzles --project-ref "$SUPABASE_PROJECT_REF"
+        # --yes: confirm automatically (GitHub can't answer "are you sure?")
+        run: supabase functions deploy generate-puzzles --remote="$SUPABASE_PROJECT_REF" --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
