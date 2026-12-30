@@ -217,48 +217,25 @@
 
     $("results").hidden = false;
     $("leaderboard").hidden = false;
-    renderLeaderboard(lbTab);
+    if (boardRows === null && !boardLoading) loadBoard();
+    else renderLeaderboard(lbTab);
+    saveResult();
     startCountdown();
   }
 
-  // ---------- Leaderboard (SAMPLE DATA until sign-in + database exist) ----------
+  // ---------- Leaderboard (real players, from the database) ----------
 
   let lbTab = "total";
+  let boardRows = null;        // today's results from the database (null = not loaded)
+  let boardLoading = false;
 
-  // Same fake players for everyone on a given day, so the preview is stable.
-  function seededRandom(seedStr) {
-    let h = 2166136261;
-    for (const c of seedStr) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-    return () => {
-      h = Math.imul(h ^ (h >>> 15), 2246822507);
-      h = Math.imul(h ^ (h >>> 13), 3266489909);
-      return ((h ^= h >>> 16) >>> 0) / 4294967296;
-    };
-  }
-
-  const SAMPLE_NAMES = [
-    "priya", "mathlete", "jules", "sam_k", "pi_guy", "noor", "dev", "collatzfan", "maya.r", "ollie",
-    "zara", "theo", "eulerish", "ana", "kofi", "bea", "ravi", "lin", "mo", "fermatsdog",
-    "isla", "arjun", "tess", "quinn", "luca", "hana", "eli", "rosa", "kai", "nina",
-    "omar", "june", "felix", "ines", "max", "aria", "leo", "mei", "sol", "ivy",
-  ];
-
-  let sampleCache = null;
-  function samplePlayers() {
-    if (sampleCache) return sampleCache;
-    const rand = seededRandom(day.key);
-    // Rough per-puzzle time ranges in seconds: [fastest, spread]
-    const range = { green: [5, 40], yellow: [8, 60], blue: [15, 90], pink: [30, 240] };
-    sampleCache = SAMPLE_NAMES.map((name) => {
-      const times = {};
-      for (const k of ORDER) {
-        const skipped = rand() < 0.08;
-        const [lo, spread] = range[k];
-        times[k] = skipped ? null : Math.round((lo + spread * Math.pow(rand(), 1.6)) * 1000);
-      }
-      return { name, times };
-    });
-    return sampleCache;
+  async function loadBoard() {
+    if (!window.TalaOnline || day.test) { boardRows = []; renderLeaderboard(lbTab); return; }
+    boardLoading = true;
+    renderLeaderboard(lbTab);
+    boardRows = (await TalaOnline.fetchDay(day.number)) || [];
+    boardLoading = false;
+    renderLeaderboard(lbTab);
   }
 
   function myTime(tab) {
@@ -276,33 +253,65 @@
     $("leaderboard").style.setProperty("--lb-accent", tab === "total" ? "var(--text)" : `var(--${tab})`);
     $("lbSub").textContent = tab === "total" ? "Fastest to solve all four" : `Fastest ${KINDS[tab].name.toLowerCase()}`;
 
-    const rows = samplePlayers()
-      .map((p) => ({
-        name: p.name,
-        ms: tab === "total"
-          ? (ORDER.every((k) => p.times[k] != null) ? ORDER.reduce((s, k) => s + p.times[k], 0) : null)
-          : p.times[tab],
-      }))
-      .filter((r) => r.ms != null);
+    if (boardLoading || boardRows === null) {
+      $("lbList").innerHTML = `<li class="gap">Loading…</li>`;
+      $("lbFoot").textContent = "";
+      return;
+    }
+
+    const me = window.TalaOnline?.user?.id;
+    const col = tab === "total" ? "total_ms" : `${tab}_ms`;
+    const rows = boardRows
+      .filter((r) => r[col] != null)
+      .map((r) => ({ name: r.username, ms: r[col], me: r.user_id === me }))
+      .sort((a, b) => a.ms - b.ms);
 
     const mine = myTime(tab);
-    if (mine != null) rows.push({ name: "You", ms: mine, me: true });
-    rows.sort((a, b) => a.ms - b.ms);
+    const onBoard = rows.some((r) => r.me);
+    // Not saved yet (guest, or still saving): show where you'd land
+    const display = onBoard || mine == null ? rows : [...rows, { name: "You", ms: mine, me: true, preview: true }].sort((a, b) => a.ms - b.ms);
+    const myRank = display.findIndex((r) => r.me) + 1;
 
-    const myRank = rows.findIndex((r) => r.me) + 1;
     const row = (r, i) => {
       const tier = tab === "total" ? `<small>${tierFor(r.ms).name}</small>` : "";
-      return `<li class="${r.me ? "me" : ""}"><span class="rank">${i + 1}</span><span class="who">${r.name}${tier}</span><span class="t">${fmtTime(r.ms, true)}</span></li>`;
+      return `<li class="${r.me ? "me" : ""}"><span class="rank">${i + 1}</span><span class="who">${escapeHtml(r.name)}${tier}</span><span class="t">${fmtTime(r.ms, true)}</span></li>`;
     };
 
-    let html = rows.slice(0, 10).map(row).join("");
-    if (myRank > 10) html += `<li class="gap">···</li>` + row(rows[myRank - 1], myRank - 1);
+    let html = display.slice(0, 10).map(row).join("");
+    if (myRank > 10) html += `<li class="gap">···</li>` + row(display[myRank - 1], myRank - 1);
+    if (!display.length) html = `<li class="gap">No one's on the board yet today. Be the first!</li>`;
     $("lbList").innerHTML = html;
 
-    // Everyone is a guest until sign-in exists.
-    $("lbFoot").innerHTML = mine == null
-      ? (tab === "total" ? "You skipped one, so no total today. Check the colored tabs for the ones you solved." : "You skipped this one today.")
-      : `You'd be <b>#${myRank}</b> of ${rows.length} today. Sign in to save your spot.`;
+    const signedIn = !!window.TalaOnline?.profile;
+    let foot;
+    if (mine == null) {
+      foot = tab === "total" ? "You skipped one, so no total today. Check the colored tabs for the ones you solved." : "You skipped this one today.";
+    } else if (onBoard) {
+      foot = `You're <b>#${myRank}</b> of ${rows.length} today.`;
+    } else if (signedIn) {
+      foot = `You're <b>#${myRank}</b> today. Saving…`;
+    } else if (window.TalaOnline) {
+      foot = `You'd be <b>#${myRank}</b> of ${display.length} today.<br><button class="primary-btn lb-signin" id="lbSignIn">Sign in to save your spot</button>`;
+    } else {
+      foot = `You'd be <b>#${myRank}</b> of ${display.length} today.`;
+    }
+    $("lbFoot").innerHTML = foot;
+    $("lbSignIn")?.addEventListener("click", () => { $("signInModal").hidden = false; });
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // Save today's result to your account (once). Safe to call many times.
+  async function saveResult() {
+    if (!window.TalaOnline?.profile || day.test || state.saved) return;
+    if (ORDER.some((k) => !["solved", "skipped"].includes(state.blocks[k].status))) return;
+    const times = {};
+    for (const k of ORDER) times[k] = state.blocks[k].status === "solved" ? Math.round(elapsed(state.blocks[k])) : null;
+    const res = await TalaOnline.submitResult(day.number, times);
+    if (res.ok) { state.saved = true; save(); }
+    await loadBoard();
   }
 
   $("lbTabs").addEventListener("click", (e) => {
@@ -318,9 +327,20 @@
     return d.toISOString().slice(0, 10);
   }
 
+  let accountStreak = 0;     // streak from days saved to your account
+
+  async function refreshAccountStreak() {
+    if (!window.TalaOnline?.profile) { accountStreak = 0; return; }
+    const days = new Set(await TalaOnline.fetchMyDays());
+    let n = days.has(day.number) ? day.number : day.number - 1, count = 0;
+    while (days.has(n)) { count++; n--; }
+    accountStreak = count;
+  }
+
   function updateStreak() {
     const s = store.get("tala:streak") || { current: 0, best: 0, lastDay: null };
     if (day.test) return s;               // previewing another day doesn't touch your streak
+    if (accountStreak > s.current && s.lastDay === day.key) { s.current = accountStreak; s.best = Math.max(s.best, s.current); store.set("tala:streak", s); }
     if (s.lastDay !== day.key) {
       s.current = s.lastDay === previousDayKey() ? s.current + 1 : 1;
       s.best = Math.max(s.best, s.current);
@@ -615,7 +635,7 @@
   });
 
   document.addEventListener("keydown", (e) => {
-    if (!current || !$("confirmModal").hidden || !$("helpModal").hidden) return;
+    if (!current || document.querySelector(".modal:not([hidden])") || e.target.closest("input, textarea")) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (/^[0-9]$/.test(e.key)) press(e.key);
     else if (["-", "/", "."].includes(e.key)) press(e.key);
@@ -646,7 +666,6 @@
 
   if (isTester) {
     $("devResetBtn").hidden = false;
-    $("devSpacer").hidden = true;
     $("devResetBtn").addEventListener("click", () => {
       try {
         Object.keys(localStorage).filter((k) => k.startsWith("tala:")).forEach((k) => localStorage.removeItem(k));
@@ -654,6 +673,58 @@
       location.reload();
     });
   }
+
+  // ---------- Account (sign in, username) ----------
+
+  function openUsername(rename) {
+    $("usernameTitle").textContent = rename ? "Change username" : "Pick a username";
+    $("usernameInput").value = rename ? (TalaOnline.profile?.username || "") : "";
+    $("usernameHint").textContent = "3–20 letters, numbers or underscores";
+    $("usernameHint").className = "field-hint";
+    $("usernameModal").hidden = false;
+    setTimeout(() => $("usernameInput").focus(), 50);
+  }
+
+  if (window.TalaOnline) {
+    TalaOnline.onChange(async ({ user, profile }) => {
+      const btn = $("accountBtn");
+      btn.classList.toggle("signed-in", !!profile);
+      btn.setAttribute("aria-label", profile ? `Account: ${profile.username}` : "Sign in");
+      if (user && !profile) { $("signInModal").hidden = true; openUsername(false); }
+      if (profile) {
+        $("signInModal").hidden = true;
+        await refreshAccountStreak();
+        if (!$("results").hidden) { renderResults(); }
+      }
+    });
+
+    $("accountBtn").addEventListener("click", () => {
+      if (TalaOnline.profile) { $("accountName").textContent = TalaOnline.profile.username; $("accountModal").hidden = false; }
+      else if (TalaOnline.user) openUsername(false);
+      else $("signInModal").hidden = false;
+    });
+    $("googleBtn").addEventListener("click", () => TalaOnline.signIn());
+    $("signOutBtn").addEventListener("click", async () => { $("accountModal").hidden = true; await TalaOnline.signOut(); toast("Signed out"); });
+    $("changeUsernameBtn").addEventListener("click", () => { $("accountModal").hidden = true; openUsername(true); });
+    $("usernameCancel").addEventListener("click", () => { $("usernameModal").hidden = true; });
+    $("usernameInput").addEventListener("input", () => {
+      const problem = TalaOnline.checkUsername($("usernameInput").value.trim());
+      $("usernameHint").textContent = problem && $("usernameInput").value ? problem : "3–20 letters, numbers or underscores";
+      $("usernameHint").className = "field-hint" + (problem && $("usernameInput").value ? " bad" : "");
+    });
+    $("usernameForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("usernameSave").disabled = true;
+      const problem = await TalaOnline.setUsername($("usernameInput").value);
+      $("usernameSave").disabled = false;
+      if (problem) { $("usernameHint").textContent = problem; $("usernameHint").className = "field-hint bad"; return; }
+      $("usernameModal").hidden = true;
+      toast(`You're @${TalaOnline.profile.username}`);
+    });
+  } else {
+    $("accountBtn").hidden = true;    // offline: no sign-in
+  }
+  document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => { b.closest(".modal").hidden = true; }));
 
   // ---------- Start ----------
 
