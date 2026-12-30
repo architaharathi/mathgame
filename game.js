@@ -10,8 +10,8 @@
 
   const KINDS = {
     green:  { name: "Mental math", note: "" },
-    yellow: { name: "Pattern",     note: "What comes next?" },
-    blue:   { name: "Collatz",     note: "If it's even, halve it. If it's odd, triple it and add 1. How many steps to reach 1?" },
+    yellow: { name: "Pattern",     note: "Find the missing number." },
+    blue:   { name: "Collatz",     note: "" },   // Collatz shows its own rule (see showQuestion)
     pink:   { name: "Challenge",   note: "" },
   };
 
@@ -24,7 +24,7 @@
   ];
   const tierFor = (ms) => TIERS.find((t) => ms < t.max);
 
-  const EMOJI = { green: "🟢", yellow: "🟡", blue: "🔵", pink: "💖", gaveup: "⚫" };
+  const EMOJI = { green: "🟢", yellow: "🟡", blue: "🔵", pink: "💖", skipped: "⚪" };
 
   // ---------- Daily puzzle (switches at 3am ET) ----------
 
@@ -50,25 +50,15 @@
     return { key, number, msLeft, y: p.y, m: p.m, d: p.d };
   }
 
-  function collatzSteps(n) {
-    let steps = 0;
-    while (n !== 1) { n = n % 2 === 0 ? n / 2 : 3 * n + 1; steps++; }
-    return steps;
-  }
+  // Testers can preview any day with ?day=12 (only on localhost or with ?dev)
+  const params = new URLSearchParams(location.search);
+  const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
+  const isTester = isLocal || params.has("dev");
 
-  function buildPuzzles(dayNumber) {
-    const raw = TALA_PUZZLES[(dayNumber - 1) % TALA_PUZZLES.length];
-    const out = {};
-    for (const key of ORDER) {
-      const p = raw[key];
-      const list = Array.isArray(p) ? p : [p];
-      out[key] = list.map((item) =>
-        key === "blue" && item.start != null
-          ? { q: `Start at ${item.start}`, a: item.a != null ? String(item.a) : String(collatzSteps(item.start)) }
-          : { q: item.q, a: String(item.a) }
-      );
-    }
-    return out;
+  function testDay(n) {
+    const [ly, lm, ld] = TALA_LAUNCH_DATE.split("-").map(Number);
+    const d = new Date(Date.UTC(ly, lm - 1, ld) + (n - 1) * 86400000);
+    return { key: `test-${n}`, number: n, msLeft: 0, y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), test: true };
   }
 
   // ---------- Answer checking ----------
@@ -141,8 +131,8 @@
 
   // ---------- Game ----------
 
-  const day = puzzleDay();
-  const puzzles = buildPuzzles(day.number);
+  const day = isTester && Number(params.get("day")) > 0 ? testDay(Number(params.get("day"))) : puzzleDay();
+  const puzzles = TalaGen.day(day.number);
   const storeKey = `tala:${day.key}`;
   let state = store.get(storeKey);
   if (!state || state.day !== day.key || !ORDER.every((k) => state.blocks?.[k])) state = freshState(day.key);
@@ -154,9 +144,9 @@
 
   const save = () => store.set(storeKey, state);
 
-  // Header label
+  // Header label (marks preview days so testers know)
   const dateLabel = new Date(Date.UTC(day.y, day.m - 1, day.d)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  $("dayLabel").textContent = `#${day.number} · ${dateLabel}`;
+  $("dayLabel").textContent = `#${day.number} · ${dateLabel}${day.test ? " · preview" : ""}`;
 
   // ----- Board -----
 
@@ -177,9 +167,9 @@
       } else if (b.status === "solved") {
         html = `<span class="time">${fmtTime(elapsed(b))}</span><span class="sub">${KINDS[key].name}</span>`;
         el.setAttribute("aria-label", `${KINDS[key].name}, solved in ${fmtTime(elapsed(b))}`);
-      } else if (b.status === "gaveup") {
-        html = `<span class="time">:(</span><span class="sub">gave up</span>`;
-        el.setAttribute("aria-label", `${KINDS[key].name}, gave up`);
+      } else if (b.status === "skipped") {
+        html = `<span class="time">:(</span><span class="sub">skipped</span>`;
+        el.setAttribute("aria-label", `${KINDS[key].name}, skipped`);
       }
       el.innerHTML = `<span class="content">${html}</span>`;
       el.disabled = !(b.status === "ready" || b.status === "playing");
@@ -205,20 +195,20 @@
   // ----- Results -----
 
   function renderResults() {
-    const gaveUp = ORDER.filter((k) => state.blocks[k].status === "gaveup");
+    const skipped = ORDER.filter((k) => state.blocks[k].status === "skipped");
     const total = ORDER.reduce((sum, k) => sum + (state.blocks[k].status === "solved" ? elapsed(state.blocks[k]) : 0), 0);
 
-    $("resultsLabel").textContent = gaveUp.length ? "Gave up :(" : "Complete";
-    $("resultsTime").textContent = gaveUp.length ? `${4 - gaveUp.length} of 4 solved` : fmtTime(total, true);
+    $("resultsLabel").textContent = skipped.length ? "Skipped :(" : "Complete";
+    $("resultsTime").textContent = skipped.length ? `${4 - skipped.length} of 4 solved` : fmtTime(total, true);
     const tier = tierFor(total);
-    $("resultsTier").innerHTML = gaveUp.length ? "" : `${tier.name}<small>${tier.sub}</small>`;
-    $("resultsTier").hidden = !!gaveUp.length;
+    $("resultsTier").innerHTML = skipped.length ? "" : `${tier.name}<small>${tier.sub}</small>`;
+    $("resultsTier").hidden = !!skipped.length;
 
     $("resultsList").innerHTML = ORDER.map((k) => {
       const b = state.blocks[k];
       const val = b.status === "solved"
         ? `<span class="val">${fmtTime(elapsed(b), true)}</span>`
-        : `<span class="val muted">gave up :(</span>`;
+        : `<span class="val muted">skipped :(</span>`;
       return `<li><span class="name"><span class="dot ${k}"></span>${KINDS[k].name}</span>${val}</li>`;
     }).join("");
 
@@ -311,7 +301,7 @@
 
     // Everyone is a guest until sign-in exists.
     $("lbFoot").innerHTML = mine == null
-      ? (tab === "total" ? "You gave up on one, so no total today. Check the colored tabs for the ones you solved." : "You gave up on this one today.")
+      ? (tab === "total" ? "You skipped one, so no total today. Check the colored tabs for the ones you solved." : "You skipped this one today.")
       : `You'd be <b>#${myRank}</b> of ${rows.length} today. Sign in to save your spot.`;
   }
 
@@ -321,7 +311,7 @@
   });
 
   // ---------- Streak (saved in this browser; moves to accounts later) ----------
-  // A streak stays alive as long as you finish every day, even if you gave up on one.
+  // A streak stays alive as long as you finish every day, even if you skipped one.
 
   function previousDayKey() {
     const d = new Date(Date.UTC(day.y, day.m - 1, day.d) - 86400000);
@@ -330,6 +320,7 @@
 
   function updateStreak() {
     const s = store.get("tala:streak") || { current: 0, best: 0, lastDay: null };
+    if (day.test) return s;               // previewing another day doesn't touch your streak
     if (s.lastDay !== day.key) {
       s.current = s.lastDay === previousDayKey() ? s.current + 1 : 1;
       s.best = Math.max(s.best, s.current);
@@ -340,12 +331,12 @@
   }
 
   function shareText() {
-    const gaveUp = ORDER.some((k) => state.blocks[k].status === "gaveup");
+    const skipped = ORDER.some((k) => state.blocks[k].status === "skipped");
     const total = ORDER.reduce((s, k) => s + (state.blocks[k].status === "solved" ? elapsed(state.blocks[k]) : 0), 0);
-    const cell = (k) => (state.blocks[k].status === "solved" ? EMOJI[k] : EMOJI.gaveup);
+    const cell = (k) => (state.blocks[k].status === "solved" ? EMOJI[k] : EMOJI.skipped);
     // Laid out like the logo: green yellow / pink blue
     return [
-      `tala #${day.number} · ${gaveUp ? "gave up :(" : fmtTime(total, true)} · 🔥${updateStreak().current}`,
+      `tala #${day.number} · ${skipped ? "" : `${fmtTime(total, true)} · `}🔥${updateStreak().current}`,
       `${cell("green")}${cell("yellow")}`,
       `${cell("pink")}${cell("blue")}`,
     ].join("\n");
@@ -366,7 +357,7 @@
     const update = () => {
       const left = puzzleDay().msLeft;
       $("countdown").textContent = fmtClock(left);
-      if (puzzleDay().key !== day.key) location.reload(); // new day arrived
+      if (!day.test && puzzleDay().key !== day.key) location.reload(); // new day arrived
     };
     update();
     countdownTimer = setInterval(update, 1000);
@@ -392,8 +383,6 @@
     $("puzzleStep").textContent = `${ORDER.indexOf(key) + 1} of 4`;
 
     showQuestion(key, false);
-    $("questionNote").textContent = KINDS[key].note;
-    $("questionNote").hidden = !KINDS[key].note;
 
     document.querySelectorAll(".mini").forEach((m) => {
       const s = state.blocks[m.dataset.key].status;
@@ -406,7 +395,7 @@
     $("feedback").textContent = "";
     $("feedback").className = "feedback";
     $("keypad").classList.remove("disabled");
-    $("giveUpBtn").hidden = false;
+    $("skipBtn").hidden = false;
     $("reveal").hidden = true;
     renderInput();
 
@@ -471,6 +460,22 @@
     const step = b.step || 0;
     const list = puzzles[key];
 
+    // Collatz: type each next number in the chain until you reach 1
+    if (list[0].kind === "chain") {
+      const seq = list[0].seq;
+      if (!isCorrect(input, seq[step + 1])) return wrongAnswer();
+      b.step = step + 1;
+      if (b.step < seq.length - 1) {
+        save();
+        input = "";
+        renderInput();
+        showQuestion(key, false);
+        return;
+      }
+      showQuestion(key, false);
+      return solved(key);
+    }
+
     // Correct, but more questions left in this round
     if (isCorrect(input, list[step].a) && step < list.length - 1) {
       b.step = step + 1;
@@ -487,38 +492,71 @@
       return;
     }
 
-    if (isCorrect(input, list[step].a)) {
-      b.end = Date.now();
-      b.status = "solved";
-      const next = unlockNext(key);
-      save();
+    if (isCorrect(input, list[step].a)) return solved(key);
+    wrongAnswer();
+  }
 
-      locked = true;
-      clearInterval(tick);
-      $("timer").textContent = fmtTime(elapsed(b));
-      $("answer").classList.add("correct");
-      $("feedback").innerHTML = `${cheerFor(key, elapsed(b))} <span>${fmtTime(elapsed(b), true)}</span>`;
-      $("feedback").className = "feedback good cheer";
-      $("keypad").classList.add("disabled");
-      $("giveUpBtn").hidden = true;
+  function solved(key) {
+    const b = state.blocks[key];
+    b.end = Date.now();
+    b.status = "solved";
+    const next = unlockNext(key);
+    save();
 
-      if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
-      setTimeout(() => closePuzzle(next), 1000);
-    } else {
-      save();
-      const a = $("answer");
-      a.classList.remove("shake");
-      void a.offsetWidth;
-      a.classList.add("shake");
-      $("feedback").textContent = "Not quite. Try again.";
-      $("feedback").className = "feedback bad";
-      if (navigator.vibrate) navigator.vibrate(40);
-      setTimeout(() => { input = ""; renderInput(); a.classList.remove("shake"); }, 420);
-    }
+    locked = true;
+    clearInterval(tick);
+    $("timer").textContent = fmtTime(elapsed(b));
+    $("answer").classList.add("correct");
+    $("feedback").innerHTML = `${cheerFor(key, elapsed(b))} <span>${fmtTime(elapsed(b), true)}</span>`;
+    $("feedback").className = "feedback good cheer";
+    $("keypad").classList.add("disabled");
+    $("skipBtn").hidden = true;
+
+    if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
+    setTimeout(() => closePuzzle(next), 1000);
+  }
+
+  function wrongAnswer() {
+    save();
+    const a = $("answer");
+    a.classList.remove("shake");
+    void a.offsetWidth;
+    a.classList.add("shake");
+    $("feedback").textContent = "Not quite. Try again.";
+    $("feedback").className = "feedback bad";
+    if (navigator.vibrate) navigator.vibrate(40);
+    setTimeout(() => { input = ""; renderInput(); a.classList.remove("shake"); }, 420);
   }
 
   function showQuestion(key, animate) {
     const list = puzzles[key];
+
+    if (list[0].kind === "chain") {
+      const { start, seq } = list[0];
+      const total = seq.length - 1;                       // steps to reach 1
+      const step = Math.min(state.blocks[key].step || 0, total);
+      const done = step === total;
+      let shown = seq.slice(0, step + 1);
+      const cut = shown.length > 8;
+      if (cut) shown = shown.slice(-8);                   // keep it short on small screens
+      const tiles = shown.map((n, i) => `<b class="tile${i === shown.length - 1 ? " now" : ""}">${n}</b>`);
+      if (cut) tiles.unshift(`<span class="more">…</span>`);
+      if (!done) tiles.push(`<b class="tile next">?</b>`);
+
+      const el = $("question");
+      el.classList.remove("long");
+      el.classList.add("chain");
+      el.innerHTML =
+        `<span class="chain-start">Start at ${start}</span>` +
+        `<span class="chain-tiles">${tiles.join('<i class="arrow">→</i>')}</span>`;
+      $("questionNote").innerHTML = `<span class="rule"><b>Even:</b> ÷ 2</span><span class="rule"><b>Odd:</b> × 3 + 1</span>`;
+      $("questionNote").hidden = false;
+      $("roundDots").hidden = true;
+      return;
+    }
+    $("question").classList.remove("chain");
+    $("questionNote").textContent = KINDS[key].note;
+    $("questionNote").hidden = !KINDS[key].note;
     const step = Math.min(state.blocks[key].step || 0, list.length - 1);
     const q = list[step].q;
     const el = $("question");
@@ -538,48 +576,27 @@
   const FAST = { green: 30, yellow: 45, blue: 30, pink: 60 };
 
   function cheerFor(key, ms) {
-    const s = ms / 1000, f = FAST[key];
+    const s = ms / 1000;
+    // Collatz: about 3 seconds per step counts as fast
+    const f = key === "blue" ? (puzzles.blue[0].seq.length - 1) * 3 : FAST[key];
     if (s < f * 0.5) return "Prestissimo!";
     if (s < f)       return "Presto!";
     if (s < f * 2)   return "Allegro!";
     return "Bravo!";
   }
 
-  function celebrate(key, ms) {
-    const c = $("celebrate");
-    c.style.setProperty("--accent", `var(--${key})`);
-    $("celebrateWord").innerHTML = `${cheerFor(key, ms)} <span>${fmtTime(ms, true)}</span>`;
-
-    // A light sprinkle of confetti in all four colors
-    const colors = ORDER.map((k) => `var(--${k})`);
-    let bits = "";
-    for (let i = 0; i < 12; i++) {
-      const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.4;
-      const dist = 70 + Math.random() * 40;
-      bits += `<i class="${i % 3 === 0 ? "round" : ""}" style="--c:${colors[i % 4]};--dx:${Math.cos(angle) * dist}px;--dy:${Math.sin(angle) * dist}px;--r:${Math.round(Math.random() * 360)}deg;animation-delay:${Math.random() * 80}ms"></i>`;
-    }
-    $("burst").innerHTML = bits;
-
-    // Restart animations each time
-    c.hidden = true;
-    void c.offsetWidth;
-    c.hidden = false;
-    if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
-  }
-
-  function giveUp() {
+  function skip() {
     const key = current;
     const b = state.blocks[key];
     b.end = Date.now();
-    b.status = "gaveup";
+    b.status = "skipped";
     unlockNext(key);
     save();
 
     locked = true;
     clearInterval(tick);
     $("keypad").classList.add("disabled");
-    $("giveUpBtn").hidden = true;
-    const list = puzzles[key];
+    $("skipBtn").hidden = true;
     $("reveal").hidden = false;
   }
 
@@ -607,9 +624,9 @@
     else return;
   });
 
-  $("giveUpBtn").addEventListener("click", () => { $("confirmModal").hidden = false; });
-  $("cancelGiveUp").addEventListener("click", () => { $("confirmModal").hidden = true; });
-  $("confirmGiveUp").addEventListener("click", () => { $("confirmModal").hidden = true; giveUp(); });
+  $("skipBtn").addEventListener("click", () => { $("confirmModal").hidden = false; });
+  $("cancelSkip").addEventListener("click", () => { $("confirmModal").hidden = true; });
+  $("confirmSkip").addEventListener("click", () => { $("confirmModal").hidden = true; skip(); });
   $("continueBtn").addEventListener("click", () => {
     const next = ORDER[ORDER.indexOf(current) + 1];
     closePuzzle(next);
@@ -625,12 +642,9 @@
 
   $("shareBtn").addEventListener("click", share);
 
-  // ---------- Dev-only reset (shows on localhost only) ----------
+  // ---------- Tester reset (localhost, or any link ending in ?dev) ----------
 
-  // Also shows on the live site if the link ends in ?dev (for testers)
-  const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
-  const isTester = new URLSearchParams(location.search).has("dev");
-  if (isLocal || isTester) {
+  if (isTester) {
     $("devResetBtn").hidden = false;
     $("devSpacer").hidden = true;
     $("devResetBtn").addEventListener("click", () => {

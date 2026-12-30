@@ -72,6 +72,7 @@
       </section>
       <footer class="site-foot">
         <button class="foot-link" id="aboutBtn">What is tala?</button>
+        <a class="foot-link" href="privacy.html">Privacy</a>
       </footer>
     </main>
 
@@ -110,7 +111,7 @@
         <button data-k="." class="k-fn">.</button><button data-k="0">0</button><button data-k="enter" class="k-enter">Enter</button>
       </div>
 
-      <button class="link-btn" id="giveUpBtn">Give up</button>
+      <button class="link-btn" id="skipBtn">Skip</button>
 
       <!-- Shown after giving up -->
       <div class="reveal" id="reveal" hidden>
@@ -123,11 +124,11 @@
   <!-- Modals -->
   <div class="modal" id="confirmModal" hidden>
     <div class="modal-card">
-      <h2>Give up?</h2>
+      <h2>Skip this one?</h2>
       <p>You can keep playing, but you won't get a total time today.</p>
       <div class="modal-actions">
-        <button class="ghost-btn" id="cancelGiveUp">Keep trying</button>
-        <button class="danger-btn" id="confirmGiveUp">Give up</button>
+        <button class="ghost-btn" id="cancelSkip">Keep trying</button>
+        <button class="danger-btn" id="confirmSkip">Skip</button>
       </div>
     </div>
   </div>
@@ -150,11 +151,11 @@
       <p>Four puzzles every day. Solve them in order, as fast as you can.</p>
       <ul class="help-list">
         <li><span class="dot green"></span><b>Mental math</b> three quick ones</li>
-        <li><span class="dot yellow"></span><b>Pattern</b> three sequences</li>
-        <li><span class="dot blue"></span><b>Collatz</b> count the steps to 1</li>
+        <li><span class="dot yellow"></span><b>Pattern</b> find the missing number</li>
+        <li><span class="dot blue"></span><span><b>Collatz</b> write the chain down to 1<br><small class="help-rule">Even: ÷ 2 · Odd: × 3 + 1</small></span></li>
         <li><span class="dot pink"></span><b>Challenge</b> one tricky problem to finish</li>
       </ul>
-      <p>Each problem has its own clock. Give up and you can keep going, but you won't get a total time. Get them all and you're right on tempo!</p>
+      <p>Each problem has its own clock. Skip one and you can keep going, but you won't get a total time. Get them all and you're right on tempo!</p>
       <p class="muted">New puzzle every day at 3am ET</p>
       <div class="modal-actions">
         <button class="primary-btn" id="closeHelp">Let's play</button>
@@ -162,16 +163,10 @@
     </div>
   </div>
 
-  <!-- Celebration after each correct answer -->
-  <div class="celebrate" id="celebrate" hidden aria-live="assertive">
-    <div class="burst" id="burst"></div>
-    <div class="celebrate-word" id="celebrateWord">Presto!</div>
-    <div class="celebrate-sub" id="celebrateSub"></div>
-  </div>
-
   <div class="toast" id="toast" role="status"></div>
 
   <script src="puzzles.js"></script>
+  <script src="generator.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

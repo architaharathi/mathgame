@@ -645,49 +645,39 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-/* ---------- Celebration ---------- */
+/* ---------- Collatz chain ---------- */
 
-.celebrate {
-  position: fixed; inset: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
+.question.chain { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+.chain-start { font-size: clamp(20px, 5.5vw, 24px); color: var(--text); font-weight: 500; }
+
+.chain-tiles {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
   gap: 6px;
-  pointer-events: none;
-  z-index: 15;
 }
+.chain-tiles .tile {
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 400;
+  min-width: 44px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.chain-tiles .tile.now { background: var(--accent); color: var(--on-color); font-weight: 700; }
+.chain-tiles .tile.next { background: none; border: 2px dashed color-mix(in srgb, var(--accent) 70%, var(--muted)); color: var(--muted); padding: 4px 8px; }
+.chain-tiles .arrow { font-style: normal; color: var(--muted); font-size: 16px; }
+.chain-tiles .more { color: var(--muted); font-size: 18px; }
 
-/* Just the word, in the puzzle's color: pops, then fades */
-.celebrate-word {
-  display: flex; align-items: baseline; gap: 10px;
-  color: var(--accent, var(--green));
-  font-size: 26px;
-  font-weight: 700;
-  animation: chip .85s cubic-bezier(.3, 1.5, .5, 1) both;
+.question-note .rule {
+  display: inline-block;
+  margin: 0 8px 6px;
+  font-size: 17px;
+  color: var(--text);
 }
-.celebrate-word span { font-family: var(--mono); font-size: 17px; font-weight: 400; color: var(--muted); }
-@keyframes chip {
-  0%   { transform: scale(.6); opacity: 0; }
-  25%  { transform: scale(1.06); opacity: 1; }
-  40%  { transform: scale(1); }
-  80%  { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(.96) translateY(-6px); }
-}
+.question-note .rule b { color: var(--accent-ink); }
 
-.celebrate-sub { display: none; }
-
-.burst { position: absolute; left: 50%; top: 50%; }
-.burst i {
-  position: absolute;
-  width: 7px; height: 7px;
-  border-radius: 2px;
-  background: var(--c);
-  animation: fly .6s cubic-bezier(.15, .7, .3, 1) both;
-}
-.burst i.round { border-radius: 50%; }
-@keyframes fly {
-  0%   { transform: translate(-50%, -50%) scale(.4); opacity: 1; }
-  80%  { opacity: 1; }
-  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--r)) scale(1); opacity: 0; }
-}
+.help-rule { color: var(--muted); font-size: 13px; }
 
 /* ---------- Motion preferences ---------- */
 
