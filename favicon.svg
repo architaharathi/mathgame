@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- tala logo: four quarter-circles (green, yellow, blue, pink) -->
+  <!-- tala logo: four quarter-circles (green, yellow, blue, pink), filling the whole icon -->
   <defs>
-    <clipPath id="tl"><circle cx="30" cy="30" r="28"/></clipPath>
-    <clipPath id="tr"><circle cx="34" cy="30" r="28"/></clipPath>
-    <clipPath id="br"><circle cx="34" cy="34" r="28"/></clipPath>
-    <clipPath id="bl"><circle cx="30" cy="34" r="28"/></clipPath>
+    <clipPath id="tl"><circle cx="31" cy="31" r="31"/></clipPath>
+    <clipPath id="tr"><circle cx="33" cy="31" r="31"/></clipPath>
+    <clipPath id="br"><circle cx="33" cy="33" r="31"/></clipPath>
+    <clipPath id="bl"><circle cx="31" cy="33" r="31"/></clipPath>
   </defs>
-  <rect x="2"  y="2"  width="28" height="28" rx="3" fill="#6fcf80" clip-path="url(#tl)"/>
-  <rect x="34" y="2"  width="28" height="28" rx="3" fill="#f2bc35" clip-path="url(#tr)"/>
-  <rect x="34" y="34" width="28" height="28" rx="3" fill="#62b3fb" clip-path="url(#br)"/>
-  <rect x="2"  y="34" width="28" height="28" rx="3" fill="#f584c2" clip-path="url(#bl)"/>
+  <rect x="0"  y="0"  width="31" height="31" rx="3" fill="#6fcf80" clip-path="url(#tl)"/>
+  <rect x="33" y="0"  width="31" height="31" rx="3" fill="#f2bc35" clip-path="url(#tr)"/>
+  <rect x="33" y="33" width="31" height="31" rx="3" fill="#62b3fb" clip-path="url(#br)"/>
+  <rect x="0"  y="33" width="31" height="31" rx="3" fill="#f584c2" clip-path="url(#bl)"/>
 </svg>
