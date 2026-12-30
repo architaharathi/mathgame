@@ -13,6 +13,7 @@
   --text: #22262d;
   --muted: #686f7a;               /* 4.6:1 on the background */
   --on-color: #1f232a;            /* text drawn on top of a colored block */
+  --grid-line: #f6f5f1;            /* graph paper inside the results card */
   --danger: #c23434;              /* 5:1 on the background */
 
   /* Warm and cool alternate around the circle */
@@ -270,7 +271,13 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
 .results {
   width: 100%;
-  background: var(--surface);
+  /* White card with faint graph paper, like a math notebook */
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 18px 18px;
+  background-position: -1px -1px;
   border-radius: var(--radius-md);
   padding: 20px;
   display: flex;
@@ -285,6 +292,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 }
 
 .results-total { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+
 .results-label { font-size: 15px; color: var(--muted); }
 .results-time { font-family: var(--mono); font-size: 44px; font-weight: 700; letter-spacing: -1px; }
 .results-tier { font-size: 20px; font-weight: 500; font-style: italic; }
@@ -321,7 +329,13 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
 .leaderboard {
   width: 100%;
-  background: var(--surface);
+  /* Same faint graph paper as the results card */
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 18px 18px;
+  background-position: -1px -1px;
   border-radius: var(--radius-md);
   padding: 20px 16px 16px;
   display: flex;
@@ -439,24 +453,17 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   font-weight: 700;
   font-size: 16px;
   padding: 14px 20px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);   /* 12px, matches the keypad and board corners */
   transition: transform .15s, opacity .15s;
 }
 .primary-btn:active { transform: scale(0.97); }
+.modal-actions .primary-btn { padding: 12px 18px; font-size: inherit; }   /* same size as the button next to it */
 
 .ghost-btn {
   background: var(--surface-2);
   font-weight: 500;
   padding: 12px 18px;
-  border-radius: 999px;
-}
-
-.danger-btn {
-  background: var(--danger);
-  color: #ffffff;
-  font-weight: 700;
-  padding: 12px 18px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);   /* 12px, matches the keypad and board corners */
 }
 
 .link-btn {
@@ -464,7 +471,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   color: var(--muted);
   font-size: 14px;
   padding: 10px 14px;
-  border-radius: 999px;
+  border-radius: 10px;
 }
 .link-btn:hover { color: var(--text); }
 
@@ -667,7 +674,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   background: var(--text);
   color: var(--bg);
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 14px;
   font-weight: 500;
   opacity: 0;
