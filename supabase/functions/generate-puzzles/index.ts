@@ -190,7 +190,14 @@ function weekdayFor(day: number): number {
 
 // ---------- Main ----------
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  // Only the nightly Cron job (which sends the secret) may run this.
+  // The secret is set in Supabase → Edge Functions → Secrets as CRON_SECRET.
+  const secret = Deno.env.get("CRON_SECRET");
+  if (!secret || req.headers.get("x-tala-cron") !== secret) {
+    return Response.json({ ok: false, error: "not allowed" }, { status: 401 });
+  }
+
   try {
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
       auth: { persistSession: false },

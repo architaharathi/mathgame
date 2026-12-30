@@ -2,5 +2,6 @@
 project_id = "qdmnzfsdanqrbsqtqkcn"
 
 [functions.generate-puzzles]
-# Only callers with a valid key (like the nightly Cron job) can run it.
-verify_jwt = true
+# The function checks its own secret header (x-tala-cron) instead,
+# so Supabase's built-in key check is turned off.
+verify_jwt = false
