@@ -1,3 +1,10 @@
 .DS_Store
 .vscode/
 node_modules/
+
+# Private files (challenge CSVs with answers, notes). Never pushed to GitHub.
+private/
+
+# Supabase local files
+supabase/.temp/
+supabase/.branches/

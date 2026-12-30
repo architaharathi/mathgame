@@ -1,9 +1,16 @@
 /* ==========================================================
    tala — game logic
+
+   The server holds the puzzles and answers, checks every answer,
+   and keeps the clock. This file draws the game and talks to the
+   server through online.js (window.TalaOnline).
    ========================================================== */
 
 (() => {
   "use strict";
+
+  // Day #1 of tala (keep in sync with tala_today() in the database)
+  const LAUNCH_DATE = "2026-12-25";
 
   // Play order goes clockwise around the logo.
   const ORDER = ["green", "yellow", "blue", "pink"];
@@ -26,7 +33,7 @@
 
   const EMOJI = { green: "🟢", yellow: "🟡", blue: "🔵", pink: "💖", skipped: "⚪" };
 
-  // ---------- Daily puzzle (switches at 3am ET) ----------
+  // ---------- Dates (a new puzzle every day at 3am ET) ----------
 
   function easternParts(date) {
     const fmt = new Intl.DateTimeFormat("en-US", {
@@ -41,57 +48,31 @@
   }
 
   // Shifting the clock back 3 hours makes "3am ET" act like midnight.
-  function puzzleDay(now = Date.now()) {
+  function clockDay(now = Date.now()) {
     const p = easternParts(new Date(now - 3 * 3600 * 1000));
-    const key = `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
-    const [ly, lm, ld] = TALA_LAUNCH_DATE.split("-").map(Number);
+    const [ly, lm, ld] = LAUNCH_DATE.split("-").map(Number);
     const number = Math.max(1, Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(ly, lm - 1, ld)) / 86400000) + 1);
     const msLeft = (24 * 3600 - (p.h * 3600 + p.min * 60 + p.s)) * 1000;
-    return { key, number, msLeft, y: p.y, m: p.m, d: p.d };
+    return { number, msLeft };
   }
 
-  // Testers can preview any day with ?day=12 (only on localhost or with ?dev)
-  const params = new URLSearchParams(location.search);
-  const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
-  const isTester = isLocal || params.has("dev");
-
-  function testDay(n) {
-    const [ly, lm, ld] = TALA_LAUNCH_DATE.split("-").map(Number);
-    const d = new Date(Date.UTC(ly, lm - 1, ld) + (n - 1) * 86400000);
-    return { key: `test-${n}`, number: n, msLeft: 0, y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), test: true };
+  function dayInfo(number) {
+    const [ly, lm, ld] = LAUNCH_DATE.split("-").map(Number);
+    const d = new Date(Date.UTC(ly, lm - 1, ld) + (number - 1) * 86400000);
+    return { number, key: d.toISOString().slice(0, 10), date: d };
   }
 
-  // ---------- Answer checking ----------
-
-  function toNumber(str) {
-    const s = String(str).replace(/[\s,]/g, "").replace(/−/g, "-");
-    if (!s) return NaN;
-    if (s.includes("/")) {
-      const [a, b, extra] = s.split("/");
-      if (extra !== undefined || a === "" || b === "") return NaN;
-      const n = Number(a), d = Number(b);
-      return d === 0 ? NaN : n / d;
-    }
-    return Number(s);
-  }
-
-  function isCorrect(guess, answer) {
-    const g = toNumber(guess), a = toNumber(answer);
-    if (Number.isNaN(g) || Number.isNaN(a)) return false;
-    return Math.abs(g - a) < 1e-9;
-  }
-
-  // ---------- Saving progress (in this browser) ----------
+  // ---------- Saving a copy in this browser (for instant display + guest lock) ----------
 
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
   };
 
-  function freshState(dayKey) {
+  function freshState(key) {
     const blocks = {};
-    ORDER.forEach((k, i) => { blocks[k] = { status: i === 0 ? "ready" : "locked", start: null, end: null, guesses: 0, step: 0 }; });
-    return { day: dayKey, blocks };
+    ORDER.forEach((k, i) => { blocks[k] = { status: i === 0 ? "ready" : "locked", step: 0, ms: null, start: null, q: null }; });
+    return { day: key, blocks };
   }
 
   // ---------- Helpers ----------
@@ -99,7 +80,7 @@
   const $ = (id) => document.getElementById(id);
 
   function fmtTime(ms, tenths = false) {
-    ms = Math.max(0, ms);
+    ms = Math.max(0, ms || 0);
     const totalSec = Math.floor(ms / 1000);
     const m = Math.floor(totalSec / 60);
     const s = String(totalSec % 60).padStart(2, "0");
@@ -115,38 +96,97 @@
     return `${h}:${m}:${s}`;
   }
 
-  const elapsed = (b) => (b.end ?? Date.now()) - b.start;
+  // Finished puzzles use the server's time; a running one counts up locally
+  const elapsed = (b) => (b.ms != null ? b.ms : b.start ? Date.now() - b.start : 0);
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
 
   const LOCK_SVG = `<svg class="lock" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>`;
   const ARROW_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
 
   let toastTimer;
-  function toast(msg) {
+  function toast(msg, ms = 2200) {
     const t = $("toast");
     t.textContent = msg;
     t.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
+    toastTimer = setTimeout(() => t.classList.remove("show"), ms);
   }
 
-  // ---------- Game ----------
+  function explain(err) {
+    switch (err?.code) {
+      case "not_ready": return "Today's puzzles are almost ready. Try again in a minute.";
+      case "locked": return "Finish the puzzle before this one first.";
+      case "too_many_guesses": return "That's a lot of guesses! Try skipping this one.";
+      default: return "Can't reach tala right now. Check your connection and try again.";
+    }
+  }
 
-  const day = isTester && Number(params.get("day")) > 0 ? testDay(Number(params.get("day"))) : puzzleDay();
-  const puzzles = TalaGen.day(day.number);
-  const storeKey = `tala:${day.key}`;
+  // ---------- Game state ----------
+
+  const online = window.TalaOnline;
+  let day = dayInfo(clockDay().number);
+  let storeKey = `tala:${day.key}`;
   let state = store.get(storeKey);
   if (!state || state.day !== day.key || !ORDER.every((k) => state.blocks?.[k])) state = freshState(day.key);
 
   let current = null;     // color currently being played
   let input = "";
-  let locked = false;     // blocks input during animations
+  let locked = false;     // blocks input while waiting on the server or animating
   let tick = null;
+  let synced = false;     // have we heard from the server yet?
 
   const save = () => store.set(storeKey, state);
 
-  // Header label (marks preview days so testers know)
-  const dateLabel = new Date(Date.UTC(day.y, day.m - 1, day.d)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  $("dayLabel").textContent = `#${day.number} · ${dateLabel}${day.test ? " · preview" : ""}`;
+  function setDay(number) {
+    if (number === day.number) return;
+    day = dayInfo(number);
+    storeKey = `tala:${day.key}`;
+    state = store.get(storeKey) || freshState(day.key);
+  }
+
+  function renderDayLabel() {
+    const label = day.date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    $("dayLabel").textContent = `#${day.number} · ${label}`;
+  }
+
+  // Bring the local copy in line with the server (the server always wins)
+  async function sync() {
+    if (!online) return;
+    try {
+      await online.ready;
+      const s = await online.state();
+      setDay(s.day);
+      renderDayLabel();
+      if (!s.blocks) return;
+
+      const localDone = ORDER.every((k) => ["solved", "skipped"].includes(state.blocks[k].status));
+      const serverFresh = ORDER.every((k) => ["ready", "locked"].includes(s.blocks[k].status));
+      // A guest who already finished in this browser (then signed out) keeps their finished board
+      if (localDone && serverFresh) { synced = true; renderBoard(); return; }
+
+      for (const k of ORDER) {
+        const sb = s.blocks[k], b = state.blocks[k];
+        b.status = sb.status;
+        b.step = sb.step;
+        b.ms = sb.ms != null ? Number(sb.ms) : null;
+        if (sb.status === "playing") {
+          b.start = Date.now() - Number(sb.elapsed_ms || 0);
+          b.q = sb.question;
+        }
+      }
+      save();
+      synced = true;
+      if (current && state.blocks[current].status !== "playing") closePuzzle();
+      renderBoard();
+      if (!s.ready) toast("Today's puzzles are almost ready. Check back in a minute.", 4000);
+    } catch (err) {
+      console.warn(err);
+      toast("Can't reach tala right now. Check your connection and refresh.", 5000);
+    }
+  }
 
   // ----- Board -----
 
@@ -185,9 +225,7 @@
     $("hint").hidden = done;
     if (next) {
       const first = next === "green" && state.blocks.green.status === "ready";
-      $("hint").innerHTML = first
-        ? `Tap <b>green</b> to start`
-        : `Up next: <b>${KINDS[next].name}</b>`;
+      $("hint").innerHTML = first ? `Tap <b>green</b> to start` : `Up next: <b>${KINDS[next].name}</b>`;
     }
     if (done) renderResults();
   }
@@ -217,26 +255,14 @@
 
     $("results").hidden = false;
     $("leaderboard").hidden = false;
-    if (boardRows === null && !boardLoading) loadBoard();
-    else renderLeaderboard(lbTab);
-    saveResult();
+    loadBoard(lbTab);
     startCountdown();
   }
 
-  // ---------- Leaderboard (real players, from the database) ----------
+  // ---------- Leaderboard (top 10 + your rank, straight from the server) ----------
 
   let lbTab = "total";
-  let boardRows = null;        // today's results from the database (null = not loaded)
-  let boardLoading = false;
-
-  async function loadBoard() {
-    if (!window.TalaOnline || day.test) { boardRows = []; renderLeaderboard(lbTab); return; }
-    boardLoading = true;
-    renderLeaderboard(lbTab);
-    boardRows = (await TalaOnline.fetchDay(day.number)) || [];
-    boardLoading = false;
-    renderLeaderboard(lbTab);
-  }
+  let lbRequest = 0;
 
   function myTime(tab) {
     if (tab === "total") {
@@ -247,91 +273,64 @@
     return b.status === "solved" ? elapsed(b) : null;
   }
 
-  function renderLeaderboard(tab) {
+  async function loadBoard(tab) {
     lbTab = tab;
     document.querySelectorAll("#lbTabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     $("leaderboard").style.setProperty("--lb-accent", tab === "total" ? "var(--text)" : `var(--${tab})`);
     $("lbSub").textContent = tab === "total" ? "Fastest to solve all four" : `Fastest ${KINDS[tab].name.toLowerCase()}`;
-
-    if (boardLoading || boardRows === null) {
-      $("lbList").innerHTML = `<li class="gap">Loading…</li>`;
-      $("lbFoot").textContent = "";
-      return;
-    }
-
-    const me = window.TalaOnline?.user?.id;
-    const col = tab === "total" ? "total_ms" : `${tab}_ms`;
-    const rows = boardRows
-      .filter((r) => r[col] != null)
-      .map((r) => ({ name: r.username, ms: r[col], me: r.user_id === me }))
-      .sort((a, b) => a.ms - b.ms);
+    $("lbList").innerHTML = `<li class="gap">Loading…</li>`;
+    $("lbFoot").textContent = "";
+    if (!online) { $("lbList").innerHTML = `<li class="gap">The leaderboard isn't available right now.</li>`; return; }
 
     const mine = myTime(tab);
-    const onBoard = rows.some((r) => r.me);
-    // Not saved yet (guest, or still saving): show where you'd land
-    const display = onBoard || mine == null ? rows : [...rows, { name: "You", ms: mine, me: true, preview: true }].sort((a, b) => a.ms - b.ms);
-    const myRank = display.findIndex((r) => r.me) + 1;
+    const req = ++lbRequest;
+    let data;
+    try {
+      await online.ready;
+      data = await online.leaderboard(day.number, tab, mine != null ? Math.round(mine) : null);
+    } catch {
+      if (req === lbRequest) $("lbList").innerHTML = `<li class="gap">Couldn't load the leaderboard.</li>`;
+      return;
+    }
+    if (req !== lbRequest) return;   // a newer tab was clicked
 
-    const row = (r, i) => {
+    const row = (r) => {
       const tier = tab === "total" ? `<small>${tierFor(r.ms).name}</small>` : "";
-      return `<li class="${r.me ? "me" : ""}"><span class="rank">${i + 1}</span><span class="who">${escapeHtml(r.name)}${tier}</span><span class="t">${fmtTime(r.ms, true)}</span></li>`;
+      return `<li class="${r.me ? "me" : ""}"><span class="rank">${r.rank}</span><span class="who">${escapeHtml(r.username)}${tier}</span><span class="t">${fmtTime(r.ms, true)}</span></li>`;
     };
 
-    let html = display.slice(0, 10).map(row).join("");
-    if (myRank > 10) html += `<li class="gap">···</li>` + row(display[myRank - 1], myRank - 1);
-    if (!display.length) html = `<li class="gap">No one's on the board yet today. Be the first!</li>`;
+    let html = data.top.map(row).join("");
+    if (data.me && data.me.rank > 10) html += `<li class="gap">···</li>` + row({ ...data.me, me: true });
+    if (!data.top.length) html = `<li class="gap">No one's on the board yet today. Be the first!</li>`;
     $("lbList").innerHTML = html;
 
-    const signedIn = !!window.TalaOnline?.profile;
     let foot;
     if (mine == null) {
       foot = tab === "total" ? "You skipped one, so no total today. Check the colored tabs for the ones you solved." : "You skipped this one today.";
-    } else if (onBoard) {
-      foot = `You're <b>#${myRank}</b> of ${rows.length} today.`;
-    } else if (signedIn) {
-      foot = `You're <b>#${myRank}</b> today. Saving…`;
-    } else if (window.TalaOnline) {
-      foot = `You'd be <b>#${myRank}</b> of ${display.length} today.<br><button class="primary-btn lb-signin" id="lbSignIn">Sign in to save your spot</button>`;
+    } else if (data.me) {
+      foot = `You're <b>#${data.me.rank}</b> of ${data.count} today.`;
+    } else if (online.profile) {
+      foot = `You'd be <b>#${data.would_rank}</b> of ${data.count + 1} today.`;
     } else {
-      foot = `You'd be <b>#${myRank}</b> of ${display.length} today.`;
+      foot = `You'd be <b>#${data.would_rank}</b> of ${data.count + 1} today.<br><button class="primary-btn lb-signin" id="lbSignIn">Sign in to save your spot</button>`;
     }
     $("lbFoot").innerHTML = foot;
     $("lbSignIn")?.addEventListener("click", () => { $("signInModal").hidden = false; });
   }
 
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  }
-
-  // Save today's result to your account (once). Safe to call many times.
-  async function saveResult() {
-    if (!window.TalaOnline?.profile || day.test || state.saved) return;
-    if (ORDER.some((k) => !["solved", "skipped"].includes(state.blocks[k].status))) return;
-    const times = {};
-    for (const k of ORDER) times[k] = state.blocks[k].status === "solved" ? Math.round(elapsed(state.blocks[k])) : null;
-    const res = await TalaOnline.submitResult(day.number, times);
-    if (res.ok) { state.saved = true; save(); }
-    await loadBoard();
-  }
-
   $("lbTabs").addEventListener("click", (e) => {
     const btn = e.target.closest("button");
-    if (btn) renderLeaderboard(btn.dataset.tab);
+    if (btn) loadBoard(btn.dataset.tab);
   });
 
-  // ---------- Streak (saved in this browser; moves to accounts later) ----------
+  // ---------- Streak ----------
   // A streak stays alive as long as you finish every day, even if you skipped one.
-
-  function previousDayKey() {
-    const d = new Date(Date.UTC(day.y, day.m - 1, day.d) - 86400000);
-    return d.toISOString().slice(0, 10);
-  }
 
   let accountStreak = 0;     // streak from days saved to your account
 
   async function refreshAccountStreak() {
-    if (!window.TalaOnline?.profile) { accountStreak = 0; return; }
-    const days = new Set(await TalaOnline.fetchMyDays());
+    if (!online?.profile) { accountStreak = 0; return; }
+    const days = new Set(await online.fetchMyDays());
     let n = days.has(day.number) ? day.number : day.number - 1, count = 0;
     while (days.has(n)) { count++; n--; }
     accountStreak = count;
@@ -339,16 +338,18 @@
 
   function updateStreak() {
     const s = store.get("tala:streak") || { current: 0, best: 0, lastDay: null };
-    if (day.test) return s;               // previewing another day doesn't touch your streak
-    if (accountStreak > s.current && s.lastDay === day.key) { s.current = accountStreak; s.best = Math.max(s.best, s.current); store.set("tala:streak", s); }
+    const yesterday = dayInfo(day.number - 1).key;
     if (s.lastDay !== day.key) {
-      s.current = s.lastDay === previousDayKey() ? s.current + 1 : 1;
-      s.best = Math.max(s.best, s.current);
+      s.current = s.lastDay === yesterday ? s.current + 1 : 1;
       s.lastDay = day.key;
-      store.set("tala:streak", s);
     }
+    if (accountStreak > s.current) s.current = accountStreak;
+    s.best = Math.max(s.best, s.current);
+    store.set("tala:streak", s);
     return s;
   }
+
+  // ---------- Share ----------
 
   function shareText() {
     const skipped = ORDER.some((k) => state.blocks[k].status === "skipped");
@@ -371,13 +372,16 @@
     catch { toast("Couldn't copy. Try again."); }
   }
 
+  // Reload when the clock passes 3am ET while the page is open. (Compares against the
+  // device clock at load time, so a device with a wrong clock can't cause a reload loop.)
+  const loadedOnClockDay = clockDay().number;
   let countdownTimer = null;
   function startCountdown() {
     clearInterval(countdownTimer);
     const update = () => {
-      const left = puzzleDay().msLeft;
-      $("countdown").textContent = fmtClock(left);
-      if (!day.test && puzzleDay().key !== day.key) location.reload(); // new day arrived
+      const now = clockDay();
+      $("countdown").textContent = fmtClock(now.msLeft);
+      if (now.number !== loadedOnClockDay && !current) location.reload(); // new day arrived
     };
     update();
     countdownTimer = setInterval(update, 1000);
@@ -385,16 +389,29 @@
 
   // ----- Puzzle view -----
 
-  function openPuzzle(key) {
-    const b = state.blocks[key];
-    if (b.status === "ready") {
-      b.status = "playing";
-      b.start = Date.now();
-      save();
+  async function openPuzzle(key) {
+    if (locked || !online) return;
+    locked = true;
+    let res;
+    try {
+      res = await online.start(key);
+    } catch (err) {
+      locked = false;
+      toast(explain(err), 3500);
+      if (err.code === "already_finished" || err.code === "locked") sync();
+      return;
     }
+    locked = false;
+
+    const b = state.blocks[key];
+    b.status = "playing";
+    b.step = res.step;
+    b.start = Date.now() - Number(res.elapsed_ms || 0);
+    b.q = res.question;
+    save();
+
     current = key;
     input = "";
-    locked = false;
 
     const view = $("puzzleView");
     view.style.setProperty("--accent", `var(--${key})`);
@@ -432,6 +449,7 @@
   function closePuzzle(popKey) {
     clearInterval(tick);
     current = null;
+    locked = false;
     $("puzzleView").hidden = true;
     $("boardView").hidden = false;
     renderBoard();
@@ -471,37 +489,34 @@
     return next;
   }
 
-  function submit() {
-    if (!input) return;
+  async function submit() {
+    if (!input || locked) return;
     const key = current;
     const b = state.blocks[key];
-    b.guesses++;
+    locked = true;
+    let res;
+    try {
+      res = await online.answer(key, input);
+    } catch (err) {
+      locked = false;
+      toast(explain(err), 3500);
+      return;
+    }
 
-    const step = b.step || 0;
-    const list = puzzles[key];
+    if (!res.correct) { locked = false; return wrongAnswer(); }
 
-    // Collatz: type each next number in the chain until you reach 1
-    if (list[0].kind === "chain") {
-      const seq = list[0].seq;
-      if (!isCorrect(input, seq[step + 1])) return wrongAnswer();
-      b.step = step + 1;
-      if (b.step < seq.length - 1) {
-        save();
+    if (!res.done) {
+      b.step += 1;
+      b.q = res.question;
+      save();
+      if (b.q.kind === "chain") {            // Collatz: next tile appears right away
         input = "";
+        locked = false;
         renderInput();
         showQuestion(key, false);
         return;
       }
-      showQuestion(key, false);
-      return solved(key);
-    }
-
-    // Correct, but more questions left in this round
-    if (isCorrect(input, list[step].a) && step < list.length - 1) {
-      b.step = step + 1;
-      save();
-      locked = true;
-      $("answer").classList.add("correct");
+      $("answer").classList.add("correct");   // next question in the round
       setTimeout(() => {
         input = "";
         locked = false;
@@ -512,13 +527,14 @@
       return;
     }
 
-    if (isCorrect(input, list[step].a)) return solved(key);
-    wrongAnswer();
+    // Finished this puzzle: the server measured the time
+    b.ms = Number(res.ms);
+    if (res.question?.kind === "chain") { b.q = res.question; showQuestion(key, false); }
+    solved(key);
   }
 
   function solved(key) {
     const b = state.blocks[key];
-    b.end = Date.now();
     b.status = "solved";
     const next = unlockNext(key);
     save();
@@ -537,7 +553,6 @@
   }
 
   function wrongAnswer() {
-    save();
     const a = $("answer");
     a.classList.remove("shake");
     void a.offsetWidth;
@@ -549,45 +564,43 @@
   }
 
   function showQuestion(key, animate) {
-    const list = puzzles[key];
+    const q = state.blocks[key].q || {};
+    const el = $("question");
 
-    if (list[0].kind === "chain") {
-      const { start, seq } = list[0];
-      const total = seq.length - 1;                       // steps to reach 1
-      const step = Math.min(state.blocks[key].step || 0, total);
-      const done = step === total;
-      let shown = seq.slice(0, step + 1);
+    if (q.kind === "chain") {
+      const chain = q.chain || [q.start];
+      let shown = chain;
       const cut = shown.length > 8;
       if (cut) shown = shown.slice(-8);                   // keep it short on small screens
       const tiles = shown.map((n, i) => `<b class="tile${i === shown.length - 1 ? " now" : ""}">${n}</b>`);
       if (cut) tiles.unshift(`<span class="more">…</span>`);
-      if (!done) tiles.push(`<b class="tile next">?</b>`);
+      if (!q.done) tiles.push(`<b class="tile next">?</b>`);
 
-      const el = $("question");
       el.classList.remove("long");
       el.classList.add("chain");
       el.innerHTML =
-        `<span class="chain-start">Start at ${start}</span>` +
+        `<span class="chain-start">Start at ${q.start}</span>` +
         `<span class="chain-tiles">${tiles.join('<i class="arrow">→</i>')}</span>`;
       $("questionNote").innerHTML = `<span class="rule"><b>Even:</b> ÷ 2</span><span class="rule"><b>Odd:</b> × 3 + 1</span>`;
       $("questionNote").hidden = false;
       $("roundDots").hidden = true;
       return;
     }
-    $("question").classList.remove("chain");
+
+    el.classList.remove("chain");
     $("questionNote").textContent = KINDS[key].note;
     $("questionNote").hidden = !KINDS[key].note;
-    const step = Math.min(state.blocks[key].step || 0, list.length - 1);
-    const q = list[step].q;
-    const el = $("question");
-    el.textContent = q;
-    el.classList.toggle("long", q.length > 40);
+    const text = q.q || "";
+    el.textContent = text;
+    el.classList.toggle("long", text.length > 40);
     if (animate) { el.classList.remove("swap"); void el.offsetWidth; el.classList.add("swap"); }
 
     // Progress dots for multi-question rounds
     const dots = $("roundDots");
-    dots.hidden = list.length < 2;
-    dots.innerHTML = list.map((_, i) => `<i class="${i < step ? "done" : i === step ? "now" : ""}"></i>`).join("");
+    const total = q.kind === "list" ? q.total : 1;
+    const step = q.kind === "list" ? q.index : 0;
+    dots.hidden = total < 2;
+    dots.innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i < step ? "done" : i === step ? "now" : ""}"></i>`).join("");
   }
 
   // ----- Celebration -----
@@ -598,22 +611,30 @@
   function cheerFor(key, ms) {
     const s = ms / 1000;
     // Collatz: about 3 seconds per step counts as fast
-    const f = key === "blue" ? (puzzles.blue[0].seq.length - 1) * 3 : FAST[key];
+    const chain = state.blocks.blue.q?.chain;
+    const f = key === "blue" && chain ? (chain.length - 1) * 3 : FAST[key];
     if (s < f * 0.5) return "Prestissimo!";
     if (s < f)       return "Presto!";
     if (s < f * 2)   return "Allegro!";
     return "Bravo!";
   }
 
-  function skip() {
+  async function skip() {
     const key = current;
+    locked = true;
+    try {
+      await online.skip(key);
+    } catch (err) {
+      locked = false;
+      toast(explain(err), 3500);
+      return;
+    }
     const b = state.blocks[key];
-    b.end = Date.now();
     b.status = "skipped";
+    b.ms = null;
     unlockNext(key);
     save();
 
-    locked = true;
     clearInterval(tick);
     $("keypad").classList.add("disabled");
     $("skipBtn").hidden = true;
@@ -641,7 +662,6 @@
     else if (["-", "/", "."].includes(e.key)) press(e.key);
     else if (e.key === "Backspace") press("back");
     else if (e.key === "Enter") { e.preventDefault(); press("enter"); }
-    else return;
   });
 
   $("skipBtn").addEventListener("click", () => { $("confirmModal").hidden = false; });
@@ -659,14 +679,19 @@
   document.querySelectorAll(".modal").forEach((m) =>
     m.addEventListener("click", (e) => { if (e.target === m) m.hidden = true; })
   );
+  document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => { b.closest(".modal").hidden = true; }));
 
   $("shareBtn").addEventListener("click", share);
 
   // ---------- Tester reset (localhost, or any link ending in ?dev) ----------
+  // Works for guests only, so it can't be used to redo a leaderboard time.
 
+  const isTester = ["localhost", "127.0.0.1", ""].includes(location.hostname) || new URLSearchParams(location.search).has("dev");
   if (isTester) {
     $("devResetBtn").hidden = false;
-    $("devResetBtn").addEventListener("click", () => {
+    $("devResetBtn").addEventListener("click", async () => {
+      if (online && !online.isGuest) { toast("Sign out first: reset only works for guests.", 3500); return; }
+      try { await online?.resetToday(); } catch (err) { console.warn(err); }
       try {
         Object.keys(localStorage).filter((k) => k.startsWith("tala:")).forEach((k) => localStorage.removeItem(k));
       } catch { /* storage unavailable */ }
@@ -674,88 +699,79 @@
     });
   }
 
-  // If you already played today on another device or tab, load that result
-  // and lock the game, so each account gets one try per day.
-  async function restoreFromAccount() {
-    if (day.test || state.saved) return;
-    const r = await TalaOnline.fetchMyResult(day.number);
-    if (!r) return;
-    for (const k of ORDER) {
-      const ms = r[`${k}_ms`];
-      state.blocks[k] = { status: ms != null ? "solved" : "skipped", start: 0, end: ms ?? 0, guesses: 0, step: 0 };
-    }
-    state.saved = true;
-    save();
-    if (current) {                       // you were mid-puzzle here: close it
-      clearInterval(tick);
-      current = null;
-      $("puzzleView").hidden = true;
-      $("boardView").hidden = false;
-    }
-    $("confirmModal").hidden = true;
-    renderBoard();
-    toast("You already played today. Here are your results.");
-  }
-
   // ---------- Account (sign in, username) ----------
 
   function openUsername(rename) {
     $("usernameTitle").textContent = rename ? "Change username" : "Pick a username";
-    $("usernameInput").value = rename ? (TalaOnline.profile?.username || "") : "";
+    $("usernameInput").value = rename ? (online.profile?.username || "") : "";
     $("usernameHint").textContent = "3–20 letters, numbers or underscores";
     $("usernameHint").className = "field-hint";
     $("usernameModal").hidden = false;
     setTimeout(() => $("usernameInput").focus(), 50);
   }
 
-  if (window.TalaOnline) {
-    TalaOnline.onChange(async ({ user, profile }) => {
+  if (online) {
+    let lastUserId = null, lastGuest = null;
+    online.onChange(async ({ user, profile, isGuest }) => {
       const btn = $("accountBtn");
       btn.classList.toggle("signed-in", !!profile);
       btn.setAttribute("aria-label", profile ? `Account: ${profile.username}` : "Sign in");
-      if (user && !profile) { $("signInModal").hidden = true; openUsername(false); }
-      if (profile) {
-        $("signInModal").hidden = true;
-        await restoreFromAccount();
+      if (user && !isGuest && !profile) { $("signInModal").hidden = true; openUsername(false); }
+      if (profile) $("signInModal").hidden = true;
+
+      // Different account, or a guest who just signed in: refresh from the server
+      if (user?.id !== lastUserId || isGuest !== lastGuest) {
+        const first = lastUserId === null;
+        lastUserId = user?.id ?? null;
+        lastGuest = isGuest;
+        if (!first) await sync();
+        if (profile) { try { await online.saveResult(); } catch { /* nothing to save */ } }
         await refreshAccountStreak();
-        if (!$("results").hidden) { renderResults(); }
+        if (!$("results").hidden) renderResults();
       }
     });
 
     $("accountBtn").addEventListener("click", () => {
-      if (TalaOnline.profile) { $("accountName").textContent = TalaOnline.profile.username; $("accountModal").hidden = false; }
-      else if (TalaOnline.user) openUsername(false);
+      if (online.profile) { $("accountName").textContent = online.profile.username; $("accountModal").hidden = false; }
+      else if (online.user && !online.isGuest) openUsername(false);
       else $("signInModal").hidden = false;
     });
-    $("googleBtn").addEventListener("click", () => TalaOnline.signIn());
-    $("signOutBtn").addEventListener("click", async () => { $("accountModal").hidden = true; await TalaOnline.signOut(); toast("Signed out"); });
+    $("googleBtn").addEventListener("click", () => online.signIn());
+    $("signOutBtn").addEventListener("click", async () => { $("accountModal").hidden = true; await online.signOut(); toast("Signed out"); });
     $("changeUsernameBtn").addEventListener("click", () => { $("accountModal").hidden = true; openUsername(true); });
     $("usernameCancel").addEventListener("click", () => { $("usernameModal").hidden = true; });
     $("usernameInput").addEventListener("input", () => {
-      const problem = TalaOnline.checkUsername($("usernameInput").value.trim());
+      const problem = online.checkUsername($("usernameInput").value.trim());
       $("usernameHint").textContent = problem && $("usernameInput").value ? problem : "3–20 letters, numbers or underscores";
       $("usernameHint").className = "field-hint" + (problem && $("usernameInput").value ? " bad" : "");
     });
     $("usernameForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       $("usernameSave").disabled = true;
-      const problem = await TalaOnline.setUsername($("usernameInput").value);
+      const problem = await online.setUsername($("usernameInput").value);
       $("usernameSave").disabled = false;
       if (problem) { $("usernameHint").textContent = problem; $("usernameHint").className = "field-hint bad"; return; }
       $("usernameModal").hidden = true;
-      toast(`You're @${TalaOnline.profile.username}`);
+      toast(`You're @${online.profile.username}`);
+      if (!$("results").hidden) renderResults();
     });
   } else {
-    $("accountBtn").hidden = true;    // offline: no sign-in
+    $("accountBtn").hidden = true;
   }
-  document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => { b.closest(".modal").hidden = true; }));
 
   // ---------- Start ----------
 
+  renderDayLabel();
   renderBoard();
   if (!store.get("tala:seenHelp")) $("helpModal").hidden = false;
 
-  // If you refreshed mid-puzzle, drop you right back in (the clock kept running).
-  const inProgress = ORDER.find((k) => state.blocks[k].status === "playing");
-  if (inProgress) openPuzzle(inProgress);
+  if (!online) {
+    toast("Can't reach tala right now. Check your connection and refresh.", 6000);
+  } else {
+    sync().then(() => {
+      // Refreshed mid-puzzle? Drop right back in (the server's clock kept running).
+      const inProgress = ORDER.find((k) => state.blocks[k].status === "playing");
+      if (inProgress && !current) openPuzzle(inProgress);
+    });
+  }
 })();

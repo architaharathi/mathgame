@@ -1,0 +1,6 @@
+# Minimal Supabase settings for deploying the Edge Function.
+project_id = "qdmnzfsdanqrbsqtqkcn"
+
+[functions.generate-puzzles]
+# Only callers with a valid key (like the nightly Cron job) can run it.
+verify_jwt = true
