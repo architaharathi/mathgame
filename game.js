@@ -129,8 +129,17 @@
   const online = window.TalaOnline;
   let day = dayInfo(clockDay().number);
   let storeKey = `tala:${day.key}`;
-  let state = store.get(storeKey);
+  let state = upgrade(store.get(storeKey));
   if (!state || state.day !== day.key || !ORDER.every((k) => state.blocks?.[k])) state = freshState(day.key);
+
+  // Games saved by the older version stored start/end timestamps instead of a time
+  function upgrade(s) {
+    if (!s?.blocks) return s;
+    for (const b of Object.values(s.blocks)) {
+      if (b && b.ms == null && b.end != null && b.start != null) b.ms = Math.max(0, b.end - b.start);
+    }
+    return s;
+  }
 
   let current = null;     // color currently being played
   let input = "";
@@ -144,7 +153,7 @@
     if (number === day.number) return;
     day = dayInfo(number);
     storeKey = `tala:${day.key}`;
-    state = store.get(storeKey) || freshState(day.key);
+    state = upgrade(store.get(storeKey)) || freshState(day.key);
   }
 
   function renderDayLabel() {
@@ -736,7 +745,17 @@
       else if (online.user && !online.isGuest) openUsername(false);
       else $("signInModal").hidden = false;
     });
-    $("googleBtn").addEventListener("click", () => online.signIn());
+    $("googleBtn").addEventListener("click", async () => {
+      const btn = $("googleBtn");
+      btn.disabled = true;
+      try {
+        await online.signIn();           // normally this leaves the page for Google
+      } catch (err) {
+        console.warn(err);
+        toast("Couldn't open Google sign-in. Try again in a moment.", 4000);
+      }
+      setTimeout(() => { btn.disabled = false; }, 4000);
+    });
     $("signOutBtn").addEventListener("click", async () => { $("accountModal").hidden = true; await online.signOut(); toast("Signed out"); });
     $("changeUsernameBtn").addEventListener("click", () => { $("accountModal").hidden = true; openUsername(true); });
     $("usernameCancel").addEventListener("click", () => { $("usernameModal").hidden = true; });

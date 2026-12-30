@@ -123,13 +123,17 @@
 
   // ---------- Sign in / out ----------
 
-  function signIn() {
+  async function signIn() {
     const back = location.origin + location.pathname;
-    // Guests: attach Google to the current account so today's progress carries over
+    // Guests: attach Google to the current account so today's progress carries over.
+    // (Needs "Allow manual linking" on in Supabase. If it fails, fall back to a normal sign-in.)
     if (user?.is_anonymous && db.auth.linkIdentity) {
-      return db.auth.linkIdentity({ provider: "google", options: { redirectTo: back } });
+      const { error } = await db.auth.linkIdentity({ provider: "google", options: { redirectTo: back } });
+      if (!error) return;
+      console.warn("tala: couldn't link Google to the guest account, signing in normally", error);
     }
-    return db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: back } });
+    const { error } = await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: back } });
+    if (error) throw error;
   }
 
   async function signOut() {
