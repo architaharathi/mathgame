@@ -117,10 +117,10 @@
 
   function explain(err) {
     switch (err?.code) {
-      case "not_ready": return "Today's puzzles are almost ready. Try again in a minute.";
-      case "locked": return "Finish the puzzle before this one first.";
-      case "too_many_guesses": return "That's a lot of guesses! Try skipping this one.";
-      default: return "Can't reach tala right now. Check your connection and try again.";
+      case "not_ready": return "today's puzzles are still puzzling";
+      case "locked": return "finish the one before this first";
+      case "too_many_guesses": return "that's a lot of guesses… maybe skip this one?";
+      default: return "can't connect right now. check your wifi?";
     }
   }
 
@@ -190,10 +190,10 @@
       synced = true;
       if (current && state.blocks[current].status !== "playing") closePuzzle();
       renderBoard();
-      if (!s.ready) toast("Today's puzzles are almost ready. Check back in a minute.", 4000);
+      if (!s.ready) toast("today's puzzles are still puzzling", 4000);
     } catch (err) {
       console.warn(err);
-      toast("Can't reach tala right now. Check your connection and refresh.", 5000);
+      toast("can't connect right now. check your wifi and refresh?", 5000);
     }
   }
 
@@ -287,9 +287,9 @@
     document.querySelectorAll("#lbTabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     $("leaderboard").style.setProperty("--lb-accent", tab === "total" ? "var(--text)" : `var(--${tab})`);
     $("lbSub").textContent = tab === "total" ? "Fastest to solve all four" : `Fastest ${KINDS[tab].name.toLowerCase()}`;
-    $("lbList").innerHTML = `<li class="gap">Loading…</li>`;
+    $("lbList").innerHTML = `<li class="gap">loading…</li>`;
     $("lbFoot").textContent = "";
-    if (!online) { $("lbList").innerHTML = `<li class="gap">The leaderboard isn't available right now.</li>`; return; }
+    if (!online) { $("lbList").innerHTML = `<li class="gap">leaderboard's taking a break. try refreshing</li>`; return; }
 
     const mine = myTime(tab);
     const req = ++lbRequest;
@@ -298,7 +298,7 @@
       await online.ready;
       data = await online.leaderboard(day.number, tab, mine != null ? Math.round(mine) : null);
     } catch {
-      if (req === lbRequest) $("lbList").innerHTML = `<li class="gap">Couldn't load the leaderboard.</li>`;
+      if (req === lbRequest) $("lbList").innerHTML = `<li class="gap">leaderboard's being shy. try refreshing</li>`;
       return;
     }
     if (req !== lbRequest) return;   // a newer tab was clicked
@@ -310,7 +310,7 @@
 
     let html = data.top.map(row).join("");
     if (data.me && data.me.rank > 10) html += `<li class="gap">···</li>` + row({ ...data.me, me: true });
-    if (!data.top.length) html = `<li class="gap">No one's on the board yet today. Be the first!</li>`;
+    if (!data.top.length) html = `<li class="gap">no one's here yet. be the first!</li>`;
     $("lbList").innerHTML = html;
 
     let foot;
@@ -377,8 +377,8 @@
     if (navigator.share && matchMedia("(pointer: coarse)").matches) {
       try { await navigator.share({ text }); return; } catch { /* cancelled */ }
     }
-    try { await navigator.clipboard.writeText(text); toast("Copied to clipboard"); }
-    catch { toast("Couldn't copy. Try again."); }
+    try { await navigator.clipboard.writeText(text); toast("copied! go brag"); }
+    catch { toast("couldn't copy. try again?"); }
   }
 
   // Reload when the clock passes 3am ET while the page is open. (Compares against the
@@ -479,7 +479,7 @@
   function press(k) {
     if (!current || locked) return;
     const fb = $("feedback");
-    if (fb.classList.contains("bad")) { fb.textContent = ""; fb.className = "feedback"; }
+    if (fb.classList.contains("bad") || fb.classList.contains("yay")) { fb.textContent = ""; fb.className = "feedback"; }
 
     if (k === "enter") return submit();
     if (k === "back") input = input.slice(0, -1);
@@ -526,6 +526,9 @@
         return;
       }
       $("answer").classList.add("correct");   // next question in the round
+      const yay = ["woot woot!", "nice, you crushed that", "score!", "okay smarty pants :)", "on a roll"];
+      $("feedback").textContent = yay[Math.floor(Math.random() * yay.length)];
+      $("feedback").className = "feedback yay";
       setTimeout(() => {
         input = "";
         locked = false;
@@ -566,7 +569,8 @@
     a.classList.remove("shake");
     void a.offsetWidth;
     a.classList.add("shake");
-    $("feedback").textContent = "Not quite. Try again.";
+    const lines = ["not quite, but you got this", "nope, try again", "so close...but a little far", "try again, time's ticking!"];
+    $("feedback").textContent = lines[Math.floor(Math.random() * lines.length)];
     $("feedback").className = "feedback bad";
     if (navigator.vibrate) navigator.vibrate(40);
     setTimeout(() => { input = ""; renderInput(); a.classList.remove("shake"); }, 420);
@@ -752,11 +756,11 @@
         await online.signIn();           // normally this leaves the page for Google
       } catch (err) {
         console.warn(err);
-        toast("Couldn't open Google sign-in. Try again in a moment.", 4000);
+        toast("google sign-in didn't open. try again?", 4000);
       }
       setTimeout(() => { btn.disabled = false; }, 4000);
     });
-    $("signOutBtn").addEventListener("click", async () => { $("accountModal").hidden = true; await online.signOut(); toast("Signed out"); });
+    $("signOutBtn").addEventListener("click", async () => { $("accountModal").hidden = true; await online.signOut(); toast("signed out. see you tomorrow"); });
     $("changeUsernameBtn").addEventListener("click", () => { $("accountModal").hidden = true; openUsername(true); });
     $("usernameCancel").addEventListener("click", () => { $("usernameModal").hidden = true; });
     $("usernameInput").addEventListener("input", () => {
@@ -771,7 +775,7 @@
       $("usernameSave").disabled = false;
       if (problem) { $("usernameHint").textContent = problem; $("usernameHint").className = "field-hint bad"; return; }
       $("usernameModal").hidden = true;
-      toast(`You're @${online.profile.username}`);
+      toast(`hi @${online.profile.username}!`);
       if (!$("results").hidden) renderResults();
     });
   } else {
@@ -785,7 +789,7 @@
   if (!store.get("tala:seenHelp")) $("helpModal").hidden = false;
 
   if (!online) {
-    toast("Can't reach tala right now. Check your connection and refresh.", 6000);
+    toast("can't connect right now. check your wifi and refresh?", 6000);
   } else {
     sync().then(() => {
       // Refreshed mid-puzzle? Drop right back in (the server's clock kept running).
