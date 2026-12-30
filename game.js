@@ -674,6 +674,29 @@
     });
   }
 
+  // If you already played today on another device or tab, load that result
+  // and lock the game, so each account gets one try per day.
+  async function restoreFromAccount() {
+    if (day.test || state.saved) return;
+    const r = await TalaOnline.fetchMyResult(day.number);
+    if (!r) return;
+    for (const k of ORDER) {
+      const ms = r[`${k}_ms`];
+      state.blocks[k] = { status: ms != null ? "solved" : "skipped", start: 0, end: ms ?? 0, guesses: 0, step: 0 };
+    }
+    state.saved = true;
+    save();
+    if (current) {                       // you were mid-puzzle here: close it
+      clearInterval(tick);
+      current = null;
+      $("puzzleView").hidden = true;
+      $("boardView").hidden = false;
+    }
+    $("confirmModal").hidden = true;
+    renderBoard();
+    toast("You already played today. Here are your results.");
+  }
+
   // ---------- Account (sign in, username) ----------
 
   function openUsername(rename) {
@@ -693,6 +716,7 @@
       if (user && !profile) { $("signInModal").hidden = true; openUsername(false); }
       if (profile) {
         $("signInModal").hidden = true;
+        await restoreFromAccount();
         await refreshAccountStreak();
         if (!$("results").hidden) { renderResults(); }
       }

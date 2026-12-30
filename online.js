@@ -96,6 +96,19 @@
     return data.map((r) => ({ ...r, username: r.profiles?.username || "player" }));
   }
 
+  // Your saved result for one day (or null if you haven't played it)
+  async function fetchMyResult(day) {
+    if (!user) return null;
+    const { data, error } = await db
+      .from("results")
+      .select("green_ms, yellow_ms, blue_ms, pink_ms")
+      .eq("user_id", user.id)
+      .eq("day", day)
+      .maybeSingle();
+    if (error) { console.warn("tala: couldn't check today's result", error); return null; }
+    return data;
+  }
+
   async function fetchMyDays() {
     if (!user) return [];
     const { data, error } = await db.from("results").select("day").eq("user_id", user.id).order("day", { ascending: false }).limit(1000);
@@ -121,6 +134,6 @@
     onChange(fn) { listeners.push(fn); fn({ user, profile }); },
     get user() { return user; },
     get profile() { return profile; },
-    signIn, signOut, setUsername, checkUsername, submitResult, fetchDay, fetchMyDays,
+    signIn, signOut, setUsername, checkUsername, submitResult, fetchDay, fetchMyResult, fetchMyDays,
   };
 })();
