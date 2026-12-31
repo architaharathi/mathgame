@@ -669,7 +669,7 @@
       el.innerHTML =
         `<span class="chain-start">Start at ${q.start}</span>` +
         `<span class="chain-tiles">${tiles.join('<i class="arrow">→</i>')}</span>`;
-      $("questionNote").innerHTML = `<span class="rule-lead">Go through the sequence until you reach 1.</span><span class="rule"><b>Even:</b> ÷ 2</span><span class="rule"><b>Odd:</b> × 3 + 1</span>`;
+      $("questionNote").innerHTML = `<span class="rule-lead">Keep filling in the next number until you reach 1.</span><span class="rule"><b>Even:</b> ÷ 2</span><span class="rule"><b>Odd:</b> × 3 + 1</span>`;
       $("questionNote").hidden = false;
       $("roundDots").hidden = true;
       return;
