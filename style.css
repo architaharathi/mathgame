@@ -695,7 +695,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
 /* ---------- Sunday Special ---------- */
 
-.special-tag { color: var(--pink-ink); font-weight: 500; }
+.special-tag { font-weight: 500; white-space: nowrap; }
 
 .question.story {
   align-self: stretch;
@@ -703,10 +703,13 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   display: flex; flex-direction: column; gap: 12px;
   font-size: 16px; font-weight: 400; line-height: 1.5;
 }
-.story-setup { color: var(--muted); font-size: 15px; }
-.story-rules { margin: 0; padding-left: 22px; font-size: 15px; color: var(--text); display: grid; gap: 4px; }
+.story-setup { color: var(--text); font-size: 15px; }
+.story-rules { display: grid; gap: 4px; font-size: 15px; color: var(--text); }
+.story-rules .rule-row { display: grid; grid-template-columns: 22px 1fr; text-align: left; }
+.story-rules .rule-row b { font-weight: 400; color: var(--muted); }
+.question.story, .question.story * { text-wrap: wrap; }
 .story-q {
-  font-size: 19px; font-weight: 500; line-height: 1.35;
+  font-size: 15px; font-weight: 700; line-height: 1.5; color: var(--text);
   padding-top: 12px; border-top: 1px solid var(--surface-2);
 }
 

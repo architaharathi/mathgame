@@ -598,7 +598,7 @@
       el.classList.add("story");
       el.innerHTML =
         `<span class="story-setup">${escapeHtml(q.setup)}</span>` +
-        `<ol class="story-rules">${(q.rules || []).map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ol>` +
+        `<span class="story-rules">${(q.rules || []).map((r, i) => `<span class="rule-row"><b>${i + 1}.</b><span>${escapeHtml(r)}</span></span>`).join("")}</span>` +
         `<span class="story-q">${escapeHtml(q.q)}</span>`;
       if (animate) { el.classList.remove("swap"); void el.offsetWidth; el.classList.add("swap"); }
       $("questionNote").hidden = true;
