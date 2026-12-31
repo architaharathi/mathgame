@@ -693,6 +693,23 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- Sunday Special ---------- */
+
+.special-tag { color: var(--pink-ink); font-weight: 500; }
+
+.question.story {
+  align-self: stretch;
+  text-align: left;
+  display: flex; flex-direction: column; gap: 12px;
+  font-size: 16px; font-weight: 400; line-height: 1.5;
+}
+.story-setup { color: var(--muted); font-size: 15px; }
+.story-rules { margin: 0; padding-left: 22px; font-size: 15px; color: var(--text); display: grid; gap: 4px; }
+.story-q {
+  font-size: 19px; font-weight: 500; line-height: 1.35;
+  padding-top: 12px; border-top: 1px solid var(--surface-2);
+}
+
 /* ---------- Collatz chain ---------- */
 
 .question.chain { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }

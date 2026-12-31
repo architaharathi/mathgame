@@ -22,6 +22,10 @@
     pink:   { name: "Challenge",   note: "" },
   };
 
+  // Sunday Special: one story, four connected steps (set by the server, or by sunday-preview.js)
+  const special = window.TALA_SPECIAL || null;
+  if (special) ORDER.forEach((k, i) => { KINDS[k] = { name: `Step ${i + 1}`, note: "" }; });
+
   // Result tiers by total time. Cutoffs are placeholders until we see real puzzle times.
   const TIERS = [
     { max: 90 * 1000,  name: "Presto",  sub: "very fast" },
@@ -128,7 +132,8 @@
 
   const online = window.TalaOnline;
   let day = dayInfo(clockDay().number);
-  let storeKey = `tala:${day.key}`;
+  const keyFor = (d) => `tala:${d.key}${special?.preview ? ":sunday-preview" : ""}`;
+  let storeKey = keyFor(day);
   let state = upgrade(store.get(storeKey));
   if (!state || state.day !== day.key || !ORDER.every((k) => state.blocks?.[k])) state = freshState(day.key);
 
@@ -152,13 +157,13 @@
   function setDay(number) {
     if (number === day.number) return;
     day = dayInfo(number);
-    storeKey = `tala:${day.key}`;
+    storeKey = keyFor(day);
     state = upgrade(store.get(storeKey)) || freshState(day.key);
   }
 
   function renderDayLabel() {
     const label = day.date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-    $("dayLabel").textContent = `#${day.number} · ${label}`;
+    $("dayLabel").innerHTML = `#${day.number} · ${label}${special ? ` · <span class="special-tag">Sunday Special${special.emoji ? ` ${special.emoji}` : ""}</span>` : ""}`;
   }
 
   // Bring the local copy in line with the server (the server always wins)
@@ -288,6 +293,11 @@
     $("leaderboard").style.setProperty("--lb-accent", tab === "total" ? "var(--text)" : `var(--${tab})`);
     $("lbSub").textContent = tab === "total" ? "Fastest to solve all four" : `Fastest ${KINDS[tab].name.toLowerCase()}`;
     $("lbList").innerHTML = `<li class="gap">loading…</li>`;
+    if (special?.preview) {
+      $("lbList").innerHTML = `<li class="gap">the leaderboard is off for this preview</li>`;
+      $("lbFoot").textContent = "";
+      return;
+    }
     $("lbFoot").textContent = "";
     if (!online) { $("lbList").innerHTML = `<li class="gap">leaderboard's taking a break. try refreshing</li>`; return; }
 
@@ -349,6 +359,7 @@
 
   function updateStreak() {
     const s = store.get("tala:streak") || { current: 0, best: 0, lastDay: null };
+    if (special?.preview) return s;       // previews don't count toward your streak
     const yesterday = dayInfo(day.number - 1).key;
     if (s.lastDay !== day.key) {
       s.current = s.lastDay === yesterday ? s.current + 1 : 1;
@@ -368,7 +379,7 @@
     const cell = (k) => (state.blocks[k].status === "solved" ? EMOJI[k] : EMOJI.skipped);
     // Laid out like the logo: green yellow / pink blue
     return [
-      `tala #${day.number} · ${skipped ? "" : `${fmtTime(total, true)} · `}🔥${updateStreak().current}`,
+      `tala #${day.number}${special ? " · Sunday Special" : ""} · ${skipped ? "" : `${fmtTime(total, true)} · `}🔥${updateStreak().current}`,
       `${cell("green")}${cell("yellow")}`,
       `${cell("pink")}${cell("blue")}`,
     ].join("\n");
@@ -427,8 +438,8 @@
     const view = $("puzzleView");
     view.style.setProperty("--accent", `var(--${key})`);
     view.style.setProperty("--accent-ink", `var(--${key}-ink)`);
-    $("puzzleKind").textContent = KINDS[key].name;
-    $("puzzleStep").textContent = `${ORDER.indexOf(key) + 1} of 4`;
+    $("puzzleKind").textContent = special ? special.theme : KINDS[key].name;
+    $("puzzleStep").textContent = special ? `Step ${ORDER.indexOf(key) + 1} of 4` : `${ORDER.indexOf(key) + 1} of 4`;
 
     showQuestion(key, false);
 
@@ -582,6 +593,19 @@
     const q = state.blocks[key].q || {};
     const el = $("question");
 
+    if (q.kind === "story") {
+      el.classList.remove("chain", "long");
+      el.classList.add("story");
+      el.innerHTML =
+        `<span class="story-setup">${escapeHtml(q.setup)}</span>` +
+        `<ol class="story-rules">${(q.rules || []).map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ol>` +
+        `<span class="story-q">${escapeHtml(q.q)}</span>`;
+      if (animate) { el.classList.remove("swap"); void el.offsetWidth; el.classList.add("swap"); }
+      $("questionNote").hidden = true;
+      $("roundDots").hidden = true;
+      return;
+    }
+
     if (q.kind === "chain") {
       const chain = q.chain || [q.start];
       let shown = chain;
@@ -591,7 +615,7 @@
       if (cut) tiles.unshift(`<span class="more">…</span>`);
       if (!q.done) tiles.push(`<b class="tile next">?</b>`);
 
-      el.classList.remove("long");
+      el.classList.remove("long", "story");
       el.classList.add("chain");
       el.innerHTML =
         `<span class="chain-start">Start at ${q.start}</span>` +
@@ -602,7 +626,7 @@
       return;
     }
 
-    el.classList.remove("chain");
+    el.classList.remove("chain", "story");
     $("questionNote").textContent = KINDS[key].note;
     $("questionNote").hidden = !KINDS[key].note;
     const text = q.q || "";
@@ -627,7 +651,7 @@
     const s = ms / 1000;
     // Collatz: about 3 seconds per step counts as fast
     const chain = state.blocks.blue.q?.chain;
-    const f = key === "blue" && chain ? (chain.length - 1) * 3 : FAST[key];
+    const f = special ? 60 : key === "blue" && chain ? (chain.length - 1) * 3 : FAST[key];
     if (s < f * 0.5) return "Prestissimo!";
     if (s < f)       return "Presto!";
     if (s < f * 2)   return "Allegro!";
@@ -701,7 +725,7 @@
   // ---------- Tester reset (localhost, or any link ending in ?dev) ----------
   // Works for guests only, so it can't be used to redo a leaderboard time.
 
-  const isTester = ["localhost", "127.0.0.1", ""].includes(location.hostname) || new URLSearchParams(location.search).has("dev");
+  const isTester = ["localhost", "127.0.0.1", ""].includes(location.hostname) || new URLSearchParams(location.search).has("dev") || !!special?.preview;
   if (isTester) {
     $("devResetBtn").hidden = false;
     $("devResetBtn").addEventListener("click", async () => {
