@@ -723,6 +723,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   color: var(--text);
 }
 .question-note .rule b { color: var(--accent-ink); }
+.question-note .rule-lead { display: block; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
 
 .help-rule { color: var(--muted); font-size: 13px; }
 

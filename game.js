@@ -320,6 +320,8 @@
       foot = `You're <b>#${data.me.rank}</b> of ${data.count} today.`;
     } else if (online.profile) {
       foot = `You'd be <b>#${data.would_rank}</b> of ${data.count + 1} today.`;
+    } else if (!online.isGuest) {
+      foot = `You'd be <b>#${data.would_rank}</b> of ${data.count + 1} today.`;
     } else {
       foot = `You'd be <b>#${data.would_rank}</b> of ${data.count + 1} today.<br><button class="primary-btn lb-signin" id="lbSignIn">Sign in to save your spot</button>`;
     }
@@ -594,7 +596,7 @@
       el.innerHTML =
         `<span class="chain-start">Start at ${q.start}</span>` +
         `<span class="chain-tiles">${tiles.join('<i class="arrow">→</i>')}</span>`;
-      $("questionNote").innerHTML = `<span class="rule"><b>Even:</b> ÷ 2</span><span class="rule"><b>Odd:</b> × 3 + 1</span>`;
+      $("questionNote").innerHTML = `<span class="rule-lead">Go through the sequence until you reach 1.</span><span class="rule"><b>Even:</b> ÷ 2</span><span class="rule"><b>Odd:</b> × 3 + 1</span>`;
       $("questionNote").hidden = false;
       $("roundDots").hidden = true;
       return;

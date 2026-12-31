@@ -38,20 +38,32 @@
     profile = data || null;
   }
 
-  // If linking Google to a guest failed because that Google account already
-  // has a tala account (e.g. a returning player on a new device), just sign in to it.
-  function handleLinkError() {
-    const text = location.hash + location.search;
-    if (!/identity_already_exists|already linked|identity is already linked/i.test(decodeURIComponent(text))) return false;
-    history.replaceState(null, "", location.pathname);
-    db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
-    return true;
+  // ---------- Bringing a guest's game along when they sign in ----------
+  // Before going to Google, a guest saves a one-time hand-off code. Once signed
+  // in, the account uses it to claim today's guest game (if it hasn't played today).
+
+  const HANDOFF_KEY = "tala:handoff";
+  const readHandoff = () => { try { return localStorage.getItem(HANDOFF_KEY); } catch { return null; } };
+  const writeHandoff = (v) => { try { v ? localStorage.setItem(HANDOFF_KEY, v) : localStorage.removeItem(HANDOFF_KEY); } catch { /* storage unavailable */ } };
+
+  // Guests get a hand-off code as soon as they start playing (kept for 2 days)
+  async function ensureHandoff() {
+    if (!user?.is_anonymous || readHandoff()) return;
+    const { data: token } = await db.rpc("tala_handoff");
+    if (token) writeHandoff(token);
+  }
+
+  async function claimGuestGame() {
+    const token = readHandoff();
+    if (!token || !user || user.is_anonymous) return;
+    writeHandoff(null);
+    const { error } = await db.rpc("tala_claim", { p_token: token });
+    if (error) console.warn("tala: couldn't bring the guest game along", error);
   }
 
   // ---------- Start up: make sure we always have an account ----------
 
   const ready = (async () => {
-    if (handleLinkError()) return new Promise(() => {});   // redirecting to Google
     const { data } = await db.auth.getSession();
     if (!data.session) {
       const { error } = await db.auth.signInAnonymously();
@@ -59,6 +71,7 @@
     }
     const { data: u } = await db.auth.getUser();
     user = u.user || null;
+    await claimGuestGame();
     await loadProfile();
     emit();
   })();
@@ -69,7 +82,7 @@
     if (!changed) return;
     user = next;
     // Defer so we don't call Supabase from inside its own callback
-    setTimeout(async () => { await loadProfile(); emit(); }, 0);
+    setTimeout(async () => { await claimGuestGame(); await loadProfile(); emit(); }, 0);
   });
 
   // ---------- Server checks ----------
@@ -100,10 +113,16 @@
     const problem = checkUsername(name);
     if (problem) return problem;
     if (!user || user.is_anonymous) return "Please sign in first.";
-    const query = profile
+    const save = () => profile
       ? db.from("profiles").update({ username: name }).eq("id", user.id)
       : db.from("profiles").insert({ id: user.id, username: name });
-    const { error } = await query;
+    let { error } = await save();
+    // Right after a guest signs in with Google, the login ticket can still say "guest".
+    // Refresh it once and try again.
+    if (error && error.code === "42501") {
+      await db.auth.refreshSession();
+      ({ error } = await save());
+    }
     if (error) {
       if (error.code === "23505") return "That username is taken. Try another.";
       console.warn("tala: couldn't save username", error);
@@ -125,13 +144,7 @@
 
   async function signIn() {
     const back = location.origin + location.pathname;
-    // Guests: attach Google to the current account so today's progress carries over.
-    // (Needs "Allow manual linking" on in Supabase. If it fails, fall back to a normal sign-in.)
-    if (user?.is_anonymous && db.auth.linkIdentity) {
-      const { error } = await db.auth.linkIdentity({ provider: "google", options: { redirectTo: back } });
-      if (!error) return;
-      console.warn("tala: couldn't link Google to the guest account, signing in normally", error);
-    }
+    if (user?.is_anonymous) await ensureHandoff();
     const { error } = await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: back } });
     if (error) throw error;
   }
@@ -154,7 +167,11 @@
     get isGuest() { return !user || !!user.is_anonymous; },
     signIn, signOut, setUsername, checkUsername, fetchMyDays,
     state: () => call("tala_state"),
-    start: (puzzle) => call("tala_start", { p_puzzle: puzzle }),
+    start: async (puzzle) => {
+      const res = await call("tala_start", { p_puzzle: puzzle });
+      ensureHandoff().catch(() => {});      // guests: make sure this game can follow them to an account
+      return res;
+    },
     answer: (puzzle, guess) => call("tala_answer", { p_puzzle: puzzle, p_guess: guess }),
     skip: (puzzle) => call("tala_skip", { p_puzzle: puzzle }),
     saveResult: () => call("tala_save_result"),
