@@ -388,7 +388,7 @@
 
   async function refreshAccountStreak() {
     if (!online?.profile) { accountStreak = 0; return; }
-    const days = new Set(await online.fetchMyDays());
+    const days = new Set((await online.fetchMyDays()).filter((d) => d >= 1));   // streaks start at launch (#1)
     let n = days.has(day.number) ? day.number : day.number - 1, count = 0;
     while (days.has(n)) { count++; n--; }
     accountStreak = count;
