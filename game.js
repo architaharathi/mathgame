@@ -217,7 +217,7 @@
         html = `<span class="time">${fmtTime(elapsed(b))}</span><span class="sub">${KINDS[key].name}</span>`;
         el.setAttribute("aria-label", `${KINDS[key].name}, solved in ${fmtTime(elapsed(b))}`);
       } else if (b.status === "skipped") {
-        html = `<span class="time">:(</span><span class="sub">skipped</span>`;
+        html = `<span class="time skip">skipped!</span>`;
         el.setAttribute("aria-label", `${KINDS[key].name}, skipped`);
       }
       el.innerHTML = `<span class="content">${html}</span>`;
@@ -245,7 +245,7 @@
     const skipped = ORDER.filter((k) => state.blocks[k].status === "skipped");
     const total = ORDER.reduce((sum, k) => sum + (state.blocks[k].status === "solved" ? elapsed(state.blocks[k]) : 0), 0);
 
-    $("resultsLabel").textContent = skipped.length ? "Skipped :(" : "Complete";
+    $("resultsLabel").textContent = skipped.length ? "Skipped!" : "Complete";
     $("resultsTime").textContent = skipped.length ? `${4 - skipped.length} of 4 solved` : fmtTime(total, true);
     const tier = tierFor(total);
     $("resultsTier").innerHTML = skipped.length ? "" : `${tier.name}<small>${tier.sub}</small>`;
@@ -255,7 +255,7 @@
       const b = state.blocks[k];
       const val = b.status === "solved"
         ? `<span class="val">${fmtTime(elapsed(b), true)}</span>`
-        : `<span class="val muted">skipped :(</span>`;
+        : `<span class="val muted">skipped!</span>`;
       return `<li><span class="name"><span class="dot ${k}"></span>${KINDS[k].name}</span>${val}</li>`;
     }).join("");
 
@@ -315,7 +315,7 @@
 
     let foot;
     if (mine == null) {
-      foot = tab === "total" ? "You skipped one, so no total today. Check the colored tabs for the ones you solved." : "You skipped this one today.";
+      foot = tab === "total" ? "You had some skips, so no total today." : "You skipped this one today.";
     } else if (data.me) {
       foot = `You're <b>#${data.me.rank}</b> of ${data.count} today.`;
     } else if (online.profile) {
