@@ -573,6 +573,12 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   border: 2px solid transparent;
   transition: border-color .2s, background .25s, color .25s;
 }
+/* Fraction answers: top number, a line, bottom number */
+.answer.frac-mode { height: 92px; font-size: 26px; }
+.answer .frac { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.answer .frac span { min-width: 46px; text-align: center; padding: 2px 8px; border-radius: 8px; }
+.answer .frac span.on { background: var(--surface-2); }
+.answer .frac i { display: block; width: 100%; min-width: 56px; height: 2px; background: var(--text); margin: 4px 0; border-radius: 1px; }
 .answer.has-value { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .answer-placeholder { font-family: var(--font); font-size: 16px; font-weight: 400; color: var(--muted); }
 .answer.correct { background: var(--accent); color: var(--on-color); border-color: var(--accent); }

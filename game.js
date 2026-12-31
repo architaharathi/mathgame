@@ -11,7 +11,7 @@
   if (new URLSearchParams(location.search).has("analytics")) return;   // the team dashboard runs instead (analytics.js)
 
   // Day #1 of tala (keep in sync with tala_today() in the database)
-  const LAUNCH_DATE = "2026-12-25";
+  const LAUNCH_DATE = "2027-01-01";
 
   // Play order goes clockwise around the logo.
   const ORDER = ["green", "yellow", "blue", "pink"];
@@ -24,7 +24,20 @@
   };
 
   // Sunday Special: one story, four connected steps (set by the server, or by sunday-preview.js)
-  const special = window.TALA_SPECIAL || null;
+  const BASE_KINDS = JSON.parse(JSON.stringify(KINDS));
+  let special = window.TALA_SPECIAL || null;      // set by the server on Sundays (or by the ?sunday preview)
+
+  // Switch the page between a regular day and a Sunday Special
+  function applySpecial(sp) {
+    special = sp;
+    ORDER.forEach((k, i) => { KINDS[k] = sp ? { name: `Step ${i + 1}`, note: "" } : { ...BASE_KINDS[k] }; });
+    const daily = document.getElementById("helpDaily"), sunday = document.getElementById("helpSunday");
+    if (daily && sunday) {
+      daily.hidden = !!sp;
+      sunday.hidden = !sp;
+      document.getElementById("helpEmoji").textContent = sp?.emoji || "";
+    }
+  }
   if (special) ORDER.forEach((k, i) => { KINDS[k] = { name: `Step ${i + 1}`, note: "" }; });
 
   // Result tiers by total time. Cutoffs are placeholders until we see real puzzle times.
@@ -56,7 +69,7 @@
   function clockDay(now = Date.now()) {
     const p = easternParts(new Date(now - 3 * 3600 * 1000));
     const [ly, lm, ld] = LAUNCH_DATE.split("-").map(Number);
-    const number = Math.max(1, Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(ly, lm - 1, ld)) / 86400000) + 1);
+    const number = Math.max(0, Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(ly, lm - 1, ld)) / 86400000) + 1);
     const msLeft = (24 * 3600 - (p.h * 3600 + p.min * 60 + p.s)) * 1000;
     return { number, msLeft };
   }
@@ -73,6 +86,18 @@
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
   };
+
+  // Launch day cleanup: the first time someone opens tala on or after Jan 1, 2027,
+  // wipe any test-era saved games and streaks from this browser (once).
+  // Sign-in is kept (Supabase stores it under its own keys).
+  if (clockDay().number >= 1 && !store.get("tala:launch-cleaned")) {
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith("tala:") && k !== "tala:handoff")
+        .forEach((k) => localStorage.removeItem(k));
+    } catch { /* storage unavailable */ }
+    store.set("tala:launch-cleaned", true);
+  }
 
   function freshState(key) {
     const blocks = {};
@@ -164,7 +189,7 @@
 
   function renderDayLabel() {
     const label = day.date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-    $("dayLabel").innerHTML = `#${day.number} · ${label}${special ? ` · <span class="special-tag">Sunday Special${special.emoji ? ` ${special.emoji}` : ""}</span>` : ""}`;
+    $("dayLabel").innerHTML = `${day.number >= 1 ? `#${day.number}` : "sneak peek"} · ${label}${special ? ` · <span class="special-tag">Sunday Special${special.emoji ? ` ${special.emoji}` : ""}</span>` : ""}`;
   }
 
   // Bring the local copy in line with the server (the server always wins)
@@ -174,6 +199,7 @@
       await online.ready;
       const s = await online.state();
       setDay(s.day);
+      if (!special?.preview) applySpecial(s.special || null);   // today a Sunday Special?
       renderDayLabel();
       if (!s.blocks) return;
 
@@ -380,7 +406,7 @@
     const cell = (k) => (state.blocks[k].status === "solved" ? EMOJI[k] : EMOJI.skipped);
     // Laid out like the logo: green yellow / pink blue
     return [
-      `tala #${day.number}${special ? " · Sunday Special" : ""} · ${skipped ? "" : `${fmtTime(total, true)} · `}🔥${updateStreak().current}`,
+      `tala ${day.number >= 1 ? `#${day.number}` : "sneak peek"}${special ? " · Sunday Special" : ""} · ${skipped ? "" : `${fmtTime(total, true)} · `}🔥${updateStreak().current}`,
       `${cell("green")}${cell("yellow")}`,
       `${cell("pink")}${cell("blue")}`,
     ].join("\n");
@@ -435,11 +461,12 @@
 
     current = key;
     input = "";
+    fractionMode = false;
 
     const view = $("puzzleView");
     view.style.setProperty("--accent", `var(--${key})`);
     view.style.setProperty("--accent-ink", `var(--${key}-ink)`);
-    $("puzzleKind").textContent = special ? special.theme : KINDS[key].name;
+    $("puzzleKind").textContent = special ? (special.theme || b.q?.theme || "Sunday Special") : KINDS[key].name;
     $("puzzleStep").textContent = special ? `Step ${ORDER.indexOf(key) + 1} of 4` : `${ORDER.indexOf(key) + 1} of 4`;
 
     showQuestion(key, false);
@@ -479,8 +506,18 @@
     if (popKey) setTimeout(() => renderBoard(popKey), 250);
   }
 
+  let fractionMode = false;     // true when today's Challenge answer is a fraction
+
   function renderInput() {
     const a = $("answer");
+    a.classList.toggle("frac-mode", fractionMode);
+    if (fractionMode) {
+      const [top, bottom] = input.split("/");
+      const onBottom = input.includes("/");
+      a.innerHTML = `<span class="frac"><span class="${onBottom ? "" : "on"}">${top || "&nbsp;"}</span><i></i><span class="${onBottom ? "on" : ""}">${bottom || "&nbsp;"}</span></span>`;
+      a.classList.toggle("has-value", !!input);
+      return;
+    }
     if (input) {
       a.textContent = input.replace(/-/g, "−");
       a.classList.add("has-value");
@@ -498,6 +535,7 @@
     if (k === "enter") return submit();
     if (k === "back") input = input.slice(0, -1);
     else if (input.length < 12) {
+      if (fractionMode && (k === "-" || k === ".")) return; // fractions: just top / bottom
       if (k === "-" && input.length > 0) return;          // minus only at the start
       if (k === "." && /[.]/.test(input.split("/").pop())) return;
       if (k === "/" && (input.includes("/") || !input)) return;
@@ -628,8 +666,10 @@
     }
 
     el.classList.remove("chain", "story");
-    $("questionNote").textContent = KINDS[key].note;
-    $("questionNote").hidden = !KINDS[key].note;
+    fractionMode = !!q.fraction;
+    const note = q.fraction ? "Answer as a fraction. Tap / to move to the bottom number." : KINDS[key].note;
+    $("questionNote").textContent = note;
+    $("questionNote").hidden = !note;
     const text = q.q || "";
     el.textContent = text;
     el.classList.toggle("long", text.length > 40);
@@ -690,6 +730,10 @@
     });
   });
 
+  $("answer").addEventListener("click", () => {
+    if (fractionMode && input && !input.includes("/")) press("/");
+  });
+
   $("keypad").addEventListener("click", (e) => {
     const btn = e.target.closest("button");
     if (btn) press(btn.dataset.k);
@@ -726,7 +770,8 @@
   // ---------- Tester reset (localhost, or any link ending in ?dev) ----------
   // Works for guests only, so it can't be used to redo a leaderboard time.
 
-  const isTester = ["localhost", "127.0.0.1", ""].includes(location.hostname) || new URLSearchParams(location.search).has("dev") || !!special?.preview;
+  // Only on your own computer (Live Server). Turned off on the live site for launch.
+  const isTester = ["localhost", "127.0.0.1", ""].includes(location.hostname);
   if (isTester) {
     $("devResetBtn").hidden = false;
     $("devResetBtn").addEventListener("click", async () => {
@@ -810,11 +855,7 @@
   }
 
   // Sunday Specials get their own How to play
-  if (special) {
-    $("helpDaily").hidden = true;
-    $("helpSunday").hidden = false;
-    $("helpEmoji").textContent = special.emoji || "";
-  }
+  if (special) applySpecial(special);
 
   // ---------- Start ----------
 

@@ -21,7 +21,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const LAUNCH_DATE = "2026-12-25";   // day #1 (keep in sync with tala_today() in the database)
+const LAUNCH_DATE = "2027-01-01";   // day #1 (keep in sync with tala_today() in the database)
 const DAYS_AHEAD = 7;
 const COLLATZ_NO_REPEAT_DAYS = 70;
 
@@ -183,6 +183,11 @@ function pickChallenge(bank: Challenge[], weekday: number, recentTopics: Set<str
 
 // ---------- Dates ----------
 
+function dateFor(day: number): string {
+  const [y, m, d] = LAUNCH_DATE.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d) + (day - 1) * 86400000).toISOString().slice(0, 10);
+}
+
 function weekdayFor(day: number): number {
   const [y, m, d] = LAUNCH_DATE.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d) + (day - 1) * 86400000).getUTCDay();
@@ -220,6 +225,7 @@ Deno.serve(async (req) => {
     const starts: number[] = [];
     const topicsByDay = new Map<number, string>();
     for (const r of existing) {
+      if (r.data.special) continue;                    // Sunday Specials don't use the generators
       r.data.green?.forEach((p: QA) => usedMath.add(p.key));
       r.data.yellow?.forEach((p: QA) => usedPatterns.add(p.key));
       if (r.data.blue?.start) starts.push(r.data.blue.start);
@@ -230,22 +236,48 @@ Deno.serve(async (req) => {
     if (bankErr) throw bankErr;
 
     const created: number[] = [];
+    // Dated content: each day's Challenge (Mon–Sat) or Sunday Special, from daily_content
+    const wantDates: string[] = [];
+    for (let day = today as number; day <= (today as number) + DAYS_AHEAD; day++) wantDates.push(dateFor(day));
+    const { data: content, error: contentErr } = await db.from("daily_content").select("date, kind, data").in("date", wantDates);
+    if (contentErr) throw contentErr;
+    const byDate = new Map((content ?? []).map((c: any) => [c.date, c]));
+
     for (let day = today as number; day <= (today as number) + DAYS_AHEAD; day++) {
       if (have.has(day)) continue;
+      const planned: any = byDate.get(dateFor(day));
 
-      const recentTopics = new Set<string>();
-      for (let d = day - 6; d < day; d++) if (topicsByDay.has(d)) recentTopics.add(topicsByDay.get(d)!);
-      const ch = pickChallenge(bank as Challenge[], weekdayFor(day), recentTopics);
+      // ---- Sunday Special: one logic game, its four steps fill the four quarters ----
+      if (planned?.kind === "logic") {
+        const g = planned.data;
+        const data = {
+          special: { theme: g.theme, emoji: g.emoji, type: g.type, setup: g.setup, rules: g.rules },
+          green: [g.steps[0]], yellow: [g.steps[1]], blue: [g.steps[2]], pink: [g.steps[3]],
+        };
+        const { error: insErr } = await db.from("puzzles").insert({ day, data });
+        if (insErr) throw insErr;
+        created.push(day);
+        continue;
+      }
+
+      // ---- Regular day: auto mental math, pattern, Collatz + the dated Challenge ----
+      let ch: Challenge | null = null;
+      let pink;
+      if (planned?.kind === "challenge") {
+        const c = planned.data;
+        pink = { id: null, q: c.q, a: String(c.a), topic: c.topic ?? null, difficulty: c.difficulty ?? null, hint: c.hint ?? null };
+      } else {
+        // No dated problem for this day: fall back to the backup bank
+        const recentTopics = new Set<string>();
+        for (let d = day - 6; d < day; d++) if (topicsByDay.has(d)) recentTopics.add(topicsByDay.get(d)!);
+        ch = pickChallenge(bank as Challenge[], weekdayFor(day), recentTopics);
+        pink = ch
+          ? { id: ch.id, q: ch.question, a: ch.answer, topic: ch.topic, difficulty: ch.difficulty }
+          : { id: null, q: "Today's challenge is on its way. Type 0 to finish.", a: "0", topic: null, difficulty: null };
+      }
 
       const blue = collatz(starts);
-      const data = {
-        green: mentalMath(usedMath),
-        yellow: patterns(usedPatterns),
-        blue,
-        pink: ch
-          ? { id: ch.id, q: ch.question, a: ch.answer, topic: ch.topic, difficulty: ch.difficulty }
-          : { id: null, q: "Today's challenge is on its way. Type 0 to finish.", a: "0", topic: null, difficulty: null },
-      };
+      const data = { green: mentalMath(usedMath), yellow: patterns(usedPatterns), blue, pink };
 
       const { error: insErr } = await db.from("puzzles").insert({ day, data });
       if (insErr) throw insErr;

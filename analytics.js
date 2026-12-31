@@ -23,7 +23,7 @@
   document.body.prepend(root);
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const dateOf = (day) => new Date(Date.UTC(2026, 11, 25) + (day - 1) * 86400000);
+  const dateOf = (day) => new Date(Date.UTC(2027, 0, 1) + (day - 1) * 86400000);
   const short = (day) => dateOf(day).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const iso = (day) => dateOf(day).toISOString().slice(0, 10);
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
