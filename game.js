@@ -809,6 +809,13 @@
     $("accountBtn").hidden = true;
   }
 
+  // Sunday Specials get their own How to play
+  if (special) {
+    $("helpDaily").hidden = true;
+    $("helpSunday").hidden = false;
+    $("helpEmoji").textContent = special.emoji || "";
+  }
+
   // ---------- Start ----------
 
   renderDayLabel();

@@ -673,7 +673,10 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
 
 .help-list { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 10px; }
-.help-list li { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+/* Text flows left-aligned and wraps under itself; the colored dot sits to the left */
+.help-list li { position: relative; padding-left: 22px; color: var(--muted); text-align: left; line-height: 1.45; }
+.help-list li .dot { position: absolute; left: 0; top: 0.3em; }
+.help-note { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
 .help-list b { color: var(--text); font-weight: 500; }
 
 .toast {

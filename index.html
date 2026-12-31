@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,600&family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet" />
   <!-- Bump the ?v= number on these files after each change so browsers load the new version right away -->
-  <link rel="stylesheet" href="style.css?v=2026-12-31i" />
+  <link rel="stylesheet" href="style.css?v=2026-12-31k" />
 </head>
 <body>
   <div class="app">
@@ -211,15 +211,31 @@
 
   <div class="modal" id="helpModal" hidden>
     <div class="modal-card">
-      <h2>How to play</h2>
-      <p>Four puzzles every day. Solve them in order, as fast as you can.</p>
-      <ul class="help-list">
-        <li><span class="dot green"></span><b>Mental math</b> three quick ones</li>
-        <li><span class="dot yellow"></span><b>Pattern</b> find the missing number</li>
-        <li><span class="dot blue"></span><b>Collatz</b> write the chain down to 1</li>
-        <li><span class="dot pink"></span><b>Challenge</b> one tricky problem to finish</li>
-      </ul>
-      <p>Each problem has its own clock. Skip one and you can keep going, but you won't get a total time. Get them all and you're right on tempo!</p>
+      <!-- Everyday version -->
+      <div id="helpDaily">
+        <h2>How to play</h2>
+        <p>Four puzzles every day. Solve them in order, as fast as you can.</p>
+        <ul class="help-list">
+          <li><span class="dot green"></span><b>Mental math</b> three quick ones</li>
+          <li><span class="dot yellow"></span><b>Pattern</b> find the missing number</li>
+          <li><span class="dot blue"></span><b>Collatz</b> write the chain down to 1</li>
+          <li><span class="dot pink"></span><b>Challenge</b> one tricky problem to finish</li>
+        </ul>
+        <p>Each problem has its own clock. Skip one and you can keep going, but you won't get a total time. Get them all and you're right on tempo!</p>
+        <p class="help-note">Every Sunday is a <b>Sunday Special</b>, one logic puzzle in four steps.</p>
+      </div>
+      <!-- Sunday version (game.js shows this one on Sunday Specials) -->
+      <div id="helpSunday" hidden>
+        <h2>How to play: Sunday Special <span id="helpEmoji"></span></h2>
+        <p>Every Sunday, all four steps come from one logic puzzle.</p>
+        <ul class="help-list">
+          <li><span class="dot green"></span><b>Read</b> the story and its rules</li>
+          <li><span class="dot yellow"></span><b>Answer</b> four questions about it, in order</li>
+          <li><span class="dot blue"></span><b>Use the rules</b> to figure out what must be true</li>
+          <li><span class="dot pink"></span><b>Solve</b> a challenging logic puzzle</li>
+        </ul>
+        <p>Each step has its own clock. Skip one and you can keep going, but you won't get a total time. Get them all and you're right on tempo!</p>
+      </div>
       <p class="muted">New puzzle every day at 3am ET</p>
       <div class="modal-actions">
         <button class="primary-btn" id="closeHelp">Let's play</button>
@@ -230,9 +246,9 @@
   <div class="toast" id="toast" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-  <script src="online.js?v=2026-12-31i"></script>
-  <script src="analytics.js?v=2026-12-31i"></script>  <!-- team dashboard (?analytics) -->
-  <script src="sunday-preview.js?v=2026-12-31i"></script>  <!-- TEMPORARY: Sunday Special preview (?sunday) -->
-  <script src="game.js?v=2026-12-31i"></script>
+  <script src="online.js?v=2026-12-31k"></script>
+  <script src="analytics.js?v=2026-12-31k"></script>  <!-- team dashboard (?analytics) -->
+  <script src="sunday-preview.js?v=2026-12-31k"></script>  <!-- TEMPORARY: Sunday Special preview (?sunday) -->
+  <script src="game.js?v=2026-12-31k"></script>
 </body>
 </html>
