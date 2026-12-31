@@ -259,8 +259,8 @@ Deno.serve(async (req) => {
       created.push(day);
     }
 
-    // Tidy up: old stopwatch rows aren't needed (results keep the record)
-    await db.from("plays").delete().lt("day", (today as number) - 30);
+    // Tidy up: keep 90 days of play history for the team dashboard (results keep the record forever)
+    await db.from("plays").delete().lt("day", (today as number) - 90);
 
     const unusedChallenges = (bank as Challenge[]).filter((c) => c.used_day == null).length;
     return Response.json({ ok: true, today, created, ready_through: (today as number) + DAYS_AHEAD, unused_challenges: unusedChallenges });

@@ -8,6 +8,7 @@
 
 (() => {
   "use strict";
+  if (new URLSearchParams(location.search).has("analytics")) return;   // the team dashboard runs instead (analytics.js)
 
   // Day #1 of tala (keep in sync with tala_today() in the database)
   const LAUNCH_DATE = "2026-12-25";

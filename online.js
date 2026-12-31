@@ -91,7 +91,7 @@
     const { data, error } = await db.rpc(fn, args || {});
     if (error) {
       const e = new Error(error.message || "server_error");
-      e.code = (error.message || "").match(/not_ready|locked|already_finished|not_started|too_many_guesses|guests_only|not_signed_in/)?.[0] || "network";
+      e.code = (error.message || "").match(/not_ready|locked|already_finished|not_started|too_many_guesses|guests_only|not_signed_in|not_allowed/)?.[0] || "network";
       throw e;
     }
     return data;
@@ -143,7 +143,7 @@
   // ---------- Sign in / out ----------
 
   async function signIn() {
-    const back = location.origin + location.pathname;
+    const back = location.origin + location.pathname + location.search;   // come back to the same page (e.g. ?analytics)
     if (user?.is_anonymous) await ensureHandoff();
     const { error } = await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: back } });
     if (error) throw error;
@@ -175,6 +175,7 @@
     answer: (puzzle, guess) => call("tala_answer", { p_puzzle: puzzle, p_guess: guess }),
     skip: (puzzle) => call("tala_skip", { p_puzzle: puzzle }),
     saveResult: () => call("tala_save_result"),
+    adminStats: (days) => call("tala_admin_stats", { p_days: days }),
     leaderboard: (day, tab, ms) => call("tala_leaderboard", { p_day: day, p_tab: tab, p_ms: ms ?? null }),
     resetToday: () => call("tala_reset_today"),
   };
