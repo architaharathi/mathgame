@@ -37,6 +37,10 @@
       sunday.hidden = !sp;
       document.getElementById("helpEmoji").textContent = sp?.emoji || "";
     }
+    // Pi Day gets the pie board
+    const pie = !!sp && /pi day/i.test(sp.theme || "");
+    document.getElementById("board").classList.toggle("pie", pie);
+    document.getElementById("pieArt").toggleAttribute("hidden", !pie);   // (SVGs need the attribute, not .hidden)
   }
   if (special) ORDER.forEach((k, i) => { KINDS[k] = { name: `Step ${i + 1}`, note: "" }; });
 
@@ -232,6 +236,12 @@
   // ----- Board -----
 
   function renderBoard(popKey = null) {
+    // Pi Day: color in the pie slices you've reached
+    document.querySelectorAll(".pie-slice").forEach((g) => {
+      const s = state.blocks[g.dataset.key].status;
+      g.classList.toggle("on", s === "ready" || s === "playing" || s === "solved");
+      g.classList.toggle("skipped", s === "skipped");
+    });
     for (const key of ORDER) {
       const b = state.blocks[key];
       const el = $(`block-${key}`);
@@ -817,7 +827,11 @@
     });
 
     $("accountBtn").addEventListener("click", () => {
-      if (online.profile) { $("accountName").textContent = online.profile.username; $("accountModal").hidden = false; }
+      if (online.profile) {
+        $("accountName").textContent = online.profile.username;
+        $("showOnBoard").checked = online.profile.show_on_leaderboard !== false;
+        $("accountModal").hidden = false;
+      }
       else if (online.user && !online.isGuest) openUsername(false);
       else $("signInModal").hidden = false;
     });
@@ -833,6 +847,13 @@
       setTimeout(() => { btn.disabled = false; }, 4000);
     });
     $("signOutBtn").addEventListener("click", async () => { $("accountModal").hidden = true; await online.signOut(); toast("signed out. see you tomorrow"); });
+    $("showOnBoard").addEventListener("change", async (e) => {
+      const show = e.target.checked;
+      const problem = await online.setShowOnLeaderboard(show);
+      if (problem) { e.target.checked = !show; toast(problem); return; }
+      toast(show ? "you're on the leaderboard" : "you're hidden from the leaderboard");
+      if (!$("results").hidden) loadBoard(lbTab);
+    });
     $("changeUsernameBtn").addEventListener("click", () => { $("accountModal").hidden = true; openUsername(true); });
     $("usernameCancel").addEventListener("click", () => { $("usernameModal").hidden = true; });
     $("usernameInput").addEventListener("input", () => {

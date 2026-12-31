@@ -33,7 +33,7 @@
   async function loadProfile() {
     profile = null;
     if (!user || user.is_anonymous) return;
-    const { data, error } = await db.from("profiles").select("id, username").eq("id", user.id).maybeSingle();
+    const { data, error } = await db.from("profiles").select("*").eq("id", user.id).maybeSingle();
     if (error) console.warn("tala: couldn't load profile", error);
     profile = data || null;
   }
@@ -134,6 +134,15 @@
     return null;
   }
 
+  // "Show my results on the public leaderboard"
+  async function setShowOnLeaderboard(show) {
+    if (!profile) return "Please sign in first.";
+    const { error } = await db.from("profiles").update({ show_on_leaderboard: !!show }).eq("id", user.id);
+    if (error) { console.warn("tala: couldn't save leaderboard setting", error); return "Couldn't save that. Try again."; }
+    profile.show_on_leaderboard = !!show;
+    return null;
+  }
+
   async function fetchMyDays() {
     if (!profile) return [];
     const { data, error } = await db.from("results").select("day").eq("user_id", user.id).order("day", { ascending: false }).limit(1000);
@@ -165,7 +174,7 @@
     get user() { return user; },
     get profile() { return profile; },
     get isGuest() { return !user || !!user.is_anonymous; },
-    signIn, signOut, setUsername, checkUsername, fetchMyDays,
+    signIn, signOut, setUsername, checkUsername, fetchMyDays, setShowOnLeaderboard,
     state: () => call("tala_state"),
     start: async (puzzle) => {
       const res = await call("tala_start", { p_puzzle: puzzle });

@@ -159,6 +159,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 /* ---------- The board (four quarter-blocks) ---------- */
 
 .board {
+  position: relative;
   --size: min(80vw, 330px, 46dvh);
   width: var(--size);
   height: var(--size);
@@ -267,6 +268,25 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   text-align: center;
 }
 .hint b { color: var(--text); font-weight: 500; }
+
+/* ---------- Pi Day pie board ---------- */
+/* The pie is drawn underneath; the regular buttons sit on top (see-through) so tapping,
+   times, labels and the usual lock icons all work exactly like a normal day. */
+.pie-art { position: absolute; inset: -2.5%; width: 105%; height: 105%; z-index: 0; pointer-events: none; overflow: visible; }
+.board.pie .block { z-index: 1; background: transparent !important; box-shadow: none !important; filter: none !important; }
+.board.pie .block.is-ready { animation: none; }
+.pie-slice use { fill: #efe0c4; transition: fill .35s ease; }            /* locked = plain pastry */
+.pie-slice .lat2 { display: none; }
+.pie-slice .lat1 { opacity: 0.6; }
+.pie-slice.on use { fill: var(--c); }                                     /* reached = colored filling */
+.pie-slice.on .lat1 { opacity: 1; }
+.pie-slice.on .lat2 { display: inline; }
+.pie-slice.skipped use { fill: var(--c); opacity: 0.45; }
+.pie-slice[data-key="green"]  { --c: var(--green); }
+.pie-slice[data-key="yellow"] { --c: var(--yellow); }
+.pie-slice[data-key="blue"]   { --c: var(--blue); }
+.pie-slice[data-key="pink"]   { --c: var(--pink); }
+.board.pie .block.pop { animation: pop .6s cubic-bezier(.3, 1.6, .5, 1) both; }
 
 /* ---------- Results ---------- */
 
@@ -412,6 +432,9 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .about-sign { color: var(--text) !important; font-weight: 500; margin-top: 4px !important; }
 
 /* ---------- Sign-in & username ---------- */
+
+.check-row { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; color: var(--text); cursor: pointer; margin: 4px 0 2px; }
+.check-row input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--text); flex: none; }
 
 .google-btn {
   width: 100%;

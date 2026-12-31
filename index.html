@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,600&family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet" />
   <!-- Bump the ?v= number on these files after each change so browsers load the new version right away -->
-  <link rel="stylesheet" href="style.css?v=2026-12-31p" />
+  <link rel="stylesheet" href="style.css?v=2026-12-31r" />
 </head>
 <body>
   <div class="app">
@@ -59,6 +59,31 @@
         <button class="block tr" data-key="yellow" id="block-yellow"></button>
         <button class="block bl" data-key="pink"   id="block-pink"></button>
         <button class="block br" data-key="blue" id="block-blue"></button>
+        <!-- Pi Day only: the board drawn as a pie (the buttons above stay on top for tapping) -->
+        <svg class="pie-art" id="pieArt" viewBox="0 0 340 340" aria-hidden="true" hidden>
+          <defs>
+            <pattern id="pieLattice1" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="26" fill="#fff6e6" opacity="0.55"/></pattern>
+            <pattern id="pieLattice2" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="9" height="26" fill="#fff6e6" opacity="0.45"/></pattern>
+            <path id="pieTL" d="M164 164 L164 14 A150 150 0 0 0 14 164 Z"/>
+            <path id="pieTR" d="M176 164 L326 164 A150 150 0 0 0 176 14 Z"/>
+            <path id="pieBR" d="M176 176 L176 326 A150 150 0 0 0 326 176 Z"/>
+            <path id="pieBL" d="M164 176 L14 176 A150 150 0 0 0 164 326 Z"/>
+            <clipPath id="pieClipTL"><use href="#pieTL"/></clipPath>
+            <clipPath id="pieClipTR"><use href="#pieTR"/></clipPath>
+            <clipPath id="pieClipBR"><use href="#pieBR"/></clipPath>
+            <clipPath id="pieClipBL"><use href="#pieBL"/></clipPath>
+          </defs>
+          <g class="pie-slice" data-key="green"><use href="#pieTL"/><g clip-path="url(#pieClipTL)"><rect class="lat1" width="340" height="340" fill="url(#pieLattice1)"/><rect class="lat2" width="340" height="340" fill="url(#pieLattice2)"/></g></g>
+          <g class="pie-slice" data-key="yellow"><use href="#pieTR"/><g clip-path="url(#pieClipTR)"><rect class="lat1" width="340" height="340" fill="url(#pieLattice1)"/><rect class="lat2" width="340" height="340" fill="url(#pieLattice2)"/></g></g>
+          <g class="pie-slice" data-key="blue"><use href="#pieBR"/><g clip-path="url(#pieClipBR)"><rect class="lat1" width="340" height="340" fill="url(#pieLattice1)"/><rect class="lat2" width="340" height="340" fill="url(#pieLattice2)"/></g></g>
+          <g class="pie-slice" data-key="pink"><use href="#pieBL"/><g clip-path="url(#pieClipBL)"><rect class="lat1" width="340" height="340" fill="url(#pieLattice1)"/><rect class="lat2" width="340" height="340" fill="url(#pieLattice2)"/></g></g>
+          <g fill="none" stroke-linecap="round">
+            <path d="M164 14 A150 150 0 0 0 14 164 M176 14 A150 150 0 0 1 326 164 M326 176 A150 150 0 0 1 176 326 M164 326 A150 150 0 0 1 14 176" stroke="#d39b55" stroke-width="13"/>
+            <path d="M164 14 A150 150 0 0 0 14 164 M176 14 A150 150 0 0 1 326 164 M326 176 A150 150 0 0 1 176 326 M164 326 A150 150 0 0 1 14 176" stroke="#e9bd7d" stroke-width="7" stroke-dasharray="0 15"/>
+          </g>
+          <circle cx="170" cy="170" r="21" fill="var(--bg)" stroke="#d39b55" stroke-width="3"/>
+          <text x="170" y="179" text-anchor="middle" font-size="26" font-weight="700" fill="var(--text)">π</text>
+        </svg>
       </div>
       <p class="hint" id="hint"></p>
 
@@ -190,6 +215,10 @@
     <div class="modal-card">
       <h2>@<span id="accountName"></span></h2>
       <p>You're signed in. Your times save automatically when you finish.</p>
+      <label class="check-row">
+        <input type="checkbox" id="showOnBoard" checked />
+        <span>Show my results on the public leaderboard</span>
+      </label>
       <div class="modal-actions">
         <button class="ghost-btn" id="changeUsernameBtn">Change username</button>
         <button class="ghost-btn" id="signOutBtn">Sign out</button>
@@ -246,8 +275,8 @@
   <div class="toast" id="toast" role="status"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-  <script src="online.js?v=2026-12-31p"></script>
-  <script src="analytics.js?v=2026-12-31p"></script>  <!-- team dashboard (?analytics) -->
-  <script src="game.js?v=2026-12-31p"></script>
+  <script src="online.js?v=2026-12-31r"></script>
+  <script src="analytics.js?v=2026-12-31r"></script>  <!-- team dashboard (?analytics) -->
+  <script src="game.js?v=2026-12-31r"></script>
 </body>
 </html>
